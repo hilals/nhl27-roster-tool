@@ -16,7 +16,7 @@ from .portraits import (portrait_info, portrait_png, portrait_set, portrait_remo
                         portrait_library, portrait_set_file, portrait_file_remove,
                         portrait_lib_remove, portrait_relink, portrait_placeholder, portrait_match)
 from .transfers import trade, replace, move_to, move_preview, plan_move
-from .sync_ops import refresh_real_rosters, real_rosters, realcheck, create_missing, apply_moves, dfo_preview, dfo_apply, ahl_preview, ahl_apply, API_TXT, HANDS_JSON, sync_source_info, sync_preview, sync_apply, sync_link_search
+from .sync_ops import refresh_real_rosters, real_rosters, realcheck, create_missing, apply_moves, dfo_preview, dfo_team, dfo_apply, ahl_preview, ahl_apply, API_TXT, HANDS_JSON, sync_source_info, sync_preview, sync_apply, sync_link_search
 from .bulk import bulk_edit, BULK_OPS, BULK_ATTRS
 from .patches import export_patch, preview_patch, apply_patch, _validate_patch, PATCH_FORMAT
 from .package import export_package
@@ -38,7 +38,7 @@ __all__ = [
     'lines_state', 'set_lines', 'SLOT_LABELS',
     'lines_check', 'lines_repair_preview', 'lines_repair', 'lines_repair_all',
     'refresh_real_rosters', 'real_rosters', 'realcheck', 'create_missing', 'apply_moves',
-    'dfo_preview', 'dfo_apply', 'ahl_preview', 'ahl_apply', 'API_TXT', 'HANDS_JSON',
+    'dfo_preview', 'dfo_team', 'dfo_apply', 'ahl_preview', 'ahl_apply', 'API_TXT', 'HANDS_JSON',
     'sync_source_info', 'sync_preview', 'sync_apply', 'sync_link_search',
     'bulk_edit', 'BULK_OPS', 'BULK_ATTRS',
     'export_patch', 'preview_patch', 'apply_patch', 'PATCH_FORMAT',

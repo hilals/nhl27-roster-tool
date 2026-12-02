@@ -46,7 +46,7 @@ async function openLines(teamId,name=''){   // issue #10: teamId = an NHL tri co
     const Gg=sel('G',0,'Starter',r.default.G[0])+sel('G',1,'Backup',r.default.G[1]);
     const SP=(r.modes||[]).map(md=>`<details class="spd" style="margin:.4em 0"><summary style="cursor:pointer">${esc(md.label)}</summary><div class="lg">${md.slots.map((sl,j)=>`<label>${esc(sl)}<select class="sp" data-m="${md.key}" data-j="${j}" data-cur="${md.values[j]==null?'':md.values[j]}"></select></label>`).join('')}</div></details>`).join('');
     const note=r.real_lines?'Everything below is read from the roster, in the same order the game shows. Each pick goes into exactly that slot. A player keeps his power-play, penalty-kill and extra roles when he changes line; a player who stops dressing hands his roles to whoever takes his even-strength spot. Everyone not picked becomes a scratch.':'<b style="color:#e66">Warning: this team\'s line slots could not be read'+(r.lines_problem?' ('+esc(r.lines_problem)+')':'')+', so the order below is only a guess and power-play / penalty-kill lines cannot be edited. Pressing Set lines re-deals the slots by a statistical rule that may not match what the game shows, and can undo lines you set in game.</b> Everyone not picked becomes a scratch.';
-    modal(`<h3 style="margin-top:0">${esc(name||teamId)} lines</h3><div class="sub">${note}</div>
+    modal(`<h3 style="margin-top:0">${esc(name||teamId)} lines</h3><div class="sub">${note}</div><div id="ldfo"></div>
       <h3>Forwards</h3><div class="lg">${F}</div><h3>Defence (3 pairs)</h3><div class="lg lg2">${D}</div><h3>Goalies</h3><div class="lg">${Gg}</div>
       ${r.modes?`<h3>Power play, penalty kill and extra lines</h3><div class="sub">Open a section to change it. Only the 20 players picked above can be used. A slot left on "(replacement takes over)" goes to whoever takes over the even-strength spot of the player who held it.</div>${SP}`:''}
       <div class="bar"><button class="primary" id="lgo" title="Apply the lines chosen above">Set lines</button><button id="mc">Cancel</button></div>`);
@@ -63,6 +63,31 @@ async function openLines(teamId,name=''){   // issue #10: teamId = an NHL tri co
       $('#lgo').insertAdjacentElement('beforebegin',b);
       b.onclick=()=>{for(const gk of['F','D','G'])[...document.querySelectorAll('.ls[data-g="'+gk+'"]')].forEach((s,j)=>{
         const v=r.auto[gk][j];if(v==null)return;const opt=[...s.options].find(o=>+o.value===+v);if(opt)s.value=String(v)});fillSp()};
+    }
+    if((!r.league||r.league==='nhl')&&META&&META.teams&&META.teams.includes(String(teamId))){   // NHL teams: fill the picks from Daily Faceoff
+      const b=document.createElement('button');b.id='ldfoBtn';b.textContent='Fill from Daily Faceoff';
+      b.title='Download this team\'s current lines from Daily Faceoff and put them in the pickers below. Injured players are left out. Nothing changes until you press Set lines.';
+      $('#lgo').insertAdjacentElement('beforebegin',b);
+      b.onclick=async()=>{b.disabled=true;b.textContent='Downloading…';const box=$('#ldfo');
+        try{const p=await api('/api/dfo/team/'+encodeURIComponent(teamId));
+          if(p.status!=='ok'){box.innerHTML='<div class="issues">Daily Faceoff lines cannot be used for this team: '+esc(p.reason||'no data')+'</div>';return}
+          let miss=0;
+          for(const gk of['F','D','G'])[...document.querySelectorAll('.ls[data-g="'+gk+'"]')].forEach((s,j)=>{
+            const v=(p[gk]||[])[j];if(v==null)return;if([...s.options].some(o=>+o.value===+v))s.value=String(v);else miss++});
+          if(r.modes)Object.entries(p.special||{}).forEach(([k,ids])=>(ids||[]).forEach((v,j)=>{
+            const s=document.querySelector('select.sp[data-m="'+k+'"][data-j="'+j+'"]');if(s)s.dataset.cur=v==null?'':String(v)}));
+          fillSp();
+          const n=p.notes||{},bits=[];
+          if((n.injured||[]).length)bits.push('<span style="color:var(--warn)">Scratched (injured): '+n.injured.map(esc).join(', ')+'</span>');
+          if((n.kept_injured||[]).length)bits.push('<span style="color:var(--bad)">'+n.kept_injured.map(esc).join('; ')+'</span>');
+          if((n.dropped||[]).length)bits.push('Scratched (not in the Daily Faceoff lines): '+n.dropped.map(esc).join(', '));
+          if((n.missing||[]).length)bits.push('Not found on this team in your roster: '+n.missing.map(esc).join(', '));
+          if((n.filled||[]).length)bits.push('Slot filled: '+n.filled.map(esc).join('; '));
+          if(miss)bits.push('<span style="color:var(--bad)">'+miss+' pick(s) could not be set (player not available here).</span>');
+          const src=p.info&&p.info.source==='live'?'downloaded just now':'saved copy from '+esc((p.info&&p.info.as_of)||'?');
+          box.innerHTML='<div class="rcok"><b>Filled from Daily Faceoff</b> ('+src+(p.updated?', site updated '+esc(p.updated.replace('T',' ').slice(0,16)):'')+'): '+p.changed+' slot(s) differ from your roster.'+(p.info&&p.info.warning?' <span style="color:var(--bad)">'+esc(p.info.warning)+'</span>':'')+' Check the picks, then press <b>Set lines</b>.</div>'+(bits.length?'<div class="sub">'+bits.join('<br>')+'</div>':'')+(r.modes?'':'<div class="sub">Power play and penalty kill are not filled: this team\'s line slots could not be read.</div>');
+        }catch(e){box.innerHTML='<div class="issues">'+esc(e.message)+'</div>'}
+        finally{box.scrollIntoView({behavior:'smooth',block:'start'});b.disabled=false;b.textContent='Fill from Daily Faceoff'}};
     }
     $('#lgo').onclick=async()=>{const g=k=>[...document.querySelectorAll('.ls[data-g="'+k+'"]')].map(s=>+s.value);
       const special={};document.querySelectorAll('select.sp').forEach(s=>{(special[s.dataset.m]=special[s.dataset.m]||[])[+s.dataset.j]=s.value===''?null:+s.value});

@@ -59,30 +59,59 @@ def injured_by_team(refresh=False):
     return {tri: {norm(n) for n in out_names(t.get('players', []))} for tri, t in data.items()}, info.get('warning')
 
 
-def fetch_all(refresh=True, max_age=6 * 3600):
-    """-> (data {tri: team}, info {source, as_of, warning?}). Falls back to the saved copy when the download fails."""
-    cached = None
-    try: cached = json.load(open(CACHE, encoding='utf8'))
-    except Exception: pass
-    if not refresh and cached: return cached['teams'], {'source': 'saved', 'as_of': time.strftime('%Y-%m-%d %H:%M', time.localtime(cached['fetched']))}
-    if cached and refresh and time.time() - cached['fetched'] < 300:
-        return cached['teams'], {'source': 'saved', 'as_of': time.strftime('%Y-%m-%d %H:%M', time.localtime(cached['fetched'])), 'note': 'downloaded less than 5 minutes ago'}
+def _stamp(t):
+    return time.strftime('%Y-%m-%d %H:%M', time.localtime(t))
+
+
+def _load_cache():
+    """The saved copy, or None. Copies written before per-team downloads have no 'team_fetched'
+    (every team then dates from 'fetched') and no 'slugs'."""
+    try: c = json.load(open(CACHE, encoding='utf8'))
+    except Exception: return None
+    c.setdefault('team_fetched', {tri: c['fetched'] for tri in c.get('teams', {})})
+    c.setdefault('slugs', {})
+    return c
+
+
+def fetch_all(refresh=True, max_age=6 * 3600, teams=None):
+    """-> (data {tri: team}, info {source, as_of, warning?}). Falls back to the saved copy when the download fails.
+    `teams` (tri codes) downloads only those teams: the saved copy keeps every other team as it was, so the
+    injuries of the real-roster check still cover all 32. `data` always holds every team the saved copy has."""
+    want = None if teams is None else [t for t in dict.fromkeys(teams) if t in sync.TRI_TEAM0]
+    if want is not None and not want: raise ValueError('Pick at least one team.')
+    cached = _load_cache(); now = time.time()
+    def saved(**extra):
+        ts = [cached['team_fetched'].get(t, cached['fetched']) for t in (want or cached['teams'])]
+        return cached['teams'], {'source': 'saved', 'as_of': _stamp(min(ts) if ts else cached['fetched']), **extra}
+    if not refresh and cached: return saved()
+    if cached and refresh and all(now - cached['team_fetched'].get(t, 0) < 300 for t in (want or sync.TRI_TEAM0)):
+        return saved(note='downloaded less than 5 minutes ago')
     try:
-        first = _page('montreal-canadiens')
-        slugs = [(t['shortName'], t['slug']) for t in first['sortedTeams']]
-        data = {}
-        def one(a):
-            tri = ALIAS.get(a[0], a[0])
-            return tri, _team(first if a[1] == 'montreal-canadiens' else _page(a[1]))
+        slugs = dict(cached['slugs']) if cached else {}
+        first = None
+        if want is None or any(t not in slugs for t in want):
+            first = _page('montreal-canadiens')
+            slugs = {ALIAS.get(t['shortName'], t['shortName']): t['slug'] for t in first['sortedTeams']}
+        get = sorted(slugs) if want is None else want
+        miss = [t for t in get if t not in slugs]
+        if miss: raise ValueError('no Daily Faceoff page for ' + ', '.join(miss))
+        def one(tri):
+            return tri, _team(first if (first is not None and slugs[tri] == 'montreal-canadiens') else _page(slugs[tri]))
+        got = {}
         with cf.ThreadPoolExecutor(4) as ex:
-            for tri, t in ex.map(one, slugs): data[tri] = t
-        bad = [t for t in sync.TRI_TEAM0 if t not in data]
-        if bad: raise ValueError('no data for ' + ', '.join(bad))
+            for tri, t in ex.map(one, get): got[tri] = t
+        if want is None:
+            bad = [t for t in sync.TRI_TEAM0 if t not in got]
+            if bad: raise ValueError('no data for ' + ', '.join(bad))
+        data = dict(cached['teams']) if cached else {}
+        data.update(got)
+        tf = dict(cached['team_fetched']) if cached else {}
+        tf.update({t: now for t in got})
         os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-        json.dump({'fetched': time.time(), 'teams': data}, open(CACHE, 'w', encoding='utf8'))
-        return data, {'source': 'live', 'as_of': time.strftime('%Y-%m-%d %H:%M')}
+        json.dump({'fetched': min(tf.values()), 'teams': data, 'team_fetched': tf, 'slugs': slugs}, open(CACHE, 'w', encoding='utf8'))
+        return data, {'source': 'live', 'as_of': _stamp(now)}
     except Exception as e:
-        if cached: return cached['teams'], {'source': 'saved', 'as_of': time.strftime('%Y-%m-%d %H:%M', time.localtime(cached['fetched'])), 'warning': 'Could not download from Daily Faceoff (%s).' % e}
+        if cached: return saved(warning='Could not download from Daily Faceoff (%s).' % e)
         raise ValueError('Could not download from Daily Faceoff and there is no saved copy: %s' % e)
 
 

@@ -168,10 +168,26 @@ function dfoDraw(r,extra){
     if(!confirm('Apply Daily Faceoff lines to '+dfo.sel.size+' team(s) in the open roster?\n\nInjured players will be scratched. Nothing is written to disk until you save.'))return;
     $('#dfoApply').disabled=true;$('#dfoCnt').textContent='Applying…';
     try{const a=await api('/api/dfoapply',{teams:[...dfo.sel]});setStatus(a);say(a.applied+' team(s) synced (not saved yet).'+(a.failed.length?' '+a.failed.length+' could not be done.':''),a.failed.length?'warn':'ok');refresh();
-      dfoDraw(await api('/api/dfo?refresh=0'),(a.failed.length?'<div class="issues">'+a.failed.map(esc).join('<br>')+'</div>':'')+'<div class="rcok">'+a.applied+' team(s) applied to the open roster. Review them in the Teams tab, then save.</div>')}
+      dfoDraw(await api(dfoUrl(false)),(a.failed.length?'<div class="issues">'+a.failed.map(esc).join('<br>')+'</div>':'')+'<div class="rcok">'+a.applied+' team(s) applied to the open roster. Review them in the Teams tab, then save.</div>')}
     catch(e){say(e.message,'err');$('#dfoApply').disabled=false}}}
-$('#dfoBtn').onclick=async()=>{$('#dfoOut').innerHTML='<div class="hint">Downloading the lines from Daily Faceoff…</div>';
-  try{dfoDraw(await api('/api/dfo'))}catch(e){$('#dfoOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};
+// Team pick: only these teams are downloaded, previewed and applied (remembered in this browser).
+const dfoPick=new Set();
+function dfoUrl(refresh){const all=META.teams.every(t=>dfoPick.has(t));
+  return '/api/dfo?refresh='+(refresh?1:0)+(all?'':'&teams='+encodeURIComponent([...dfoPick].join(',')))}
+function dfoPickDraw(){
+  $('#dfoPick').innerHTML=META.teams.map(t=>`<label class="${dfoPick.has(t)?'on':''}"><input type="checkbox" class="dfop" data-tri="${esc(t)}"${dfoPick.has(t)?' checked':''}>${esc(t)}</label>`).join('');
+  document.querySelectorAll('.dfop').forEach(c=>c.onchange=()=>{c.checked?dfoPick.add(c.dataset.tri):dfoPick.delete(c.dataset.tri);c.parentNode.classList.toggle('on',c.checked);dfoPickSave()});
+  dfoPickSave()}
+function dfoPickSave(){lsSet('dfoTeams',[...dfoPick].join(','));const n=dfoPick.size;
+  $('#dfoPickCnt').textContent=n===META.teams.length?'all 32 teams':n+' team'+(n===1?'':'s')+' picked';
+  $('#dfoBtn').disabled=!n;$('#dfoBtn').textContent=n===META.teams.length?'Download lines and preview':'Download lines of '+n+' team'+(n===1?'':'s')+' and preview'}
+function dfoPickInit(){if(!META||!META.teams)return;dfoPick.clear();const s=lsGet('dfoTeams');
+  (s===null?META.teams:s.split(',').filter(t=>META.teams.includes(t))).forEach(t=>dfoPick.add(t));dfoPickDraw()}
+$('#dfoPickAll').onclick=()=>{META.teams.forEach(t=>dfoPick.add(t));dfoPickDraw()};
+$('#dfoPickNone').onclick=()=>{dfoPick.clear();dfoPickDraw()};
+$('#dfoBtn').onclick=async()=>{if(!dfoPick.size)return say('Pick at least one team.','warn');
+  $('#dfoOut').innerHTML='<div class="hint">Downloading the lines of '+(dfoPick.size===META.teams.length?'all 32 teams':dfoPick.size+' team(s)')+' from Daily Faceoff…</div>';
+  try{dfoDraw(await api(dfoUrl(true)))}catch(e){$('#dfoOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};
 // AHL roster sync (issue #19, plan item 19): the preview shows the change set
 // from data/ahl_rosters.txt (moves, releases, created players); Apply runs it
 // as one undoable operation. This is new code, so the handlers use

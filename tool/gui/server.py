@@ -201,7 +201,11 @@ class H(BaseHTTPRequestHandler):
                                                'error': 'Could not reach the GitHub releases page (%s). If you are offline that is expected - reconnect and try again, or look it up yourself: %s' % (e, update_check.RELEASES_PAGE)})
                 if u.path == '/api/patch/export':
                     return self.send(200, ops.export_patch(need()))      # the .nhlpatch.json for the open roster (issue #26)
-                if u.path == '/api/dfo': return self.send(200, ops.dfo_preview(need(), q.get('refresh', '1') != '0'))
+                if u.path.startswith('/api/dfo/team/'):   # one team's lines for the Fill from Daily Faceoff button (lines window)
+                    return self.send(200, ops.dfo_team(need(), unquote(u.path[len('/api/dfo/team/'):]), q.get('refresh', '1') != '0'))
+                if u.path == '/api/dfo':
+                    tl = [t for t in q.get('teams', '').upper().split(',') if t] if 'teams' in q else None   # picked teams; absent = all 32
+                    return self.send(200, ops.dfo_preview(need(), q.get('refresh', '1') != '0', tl))
                 if u.path == '/api/sync/sources':
                     # issue #20: the Sync page's source picker. Registry only -
                     # no roster needed, so no need() call.
