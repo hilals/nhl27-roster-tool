@@ -43,6 +43,22 @@ def _team(pp):
     return {'abbr': c.get('teamAbbreviation', ''), 'name': c.get('teamName', ''), 'updated': c.get('updatedAt', ''), 'players': pl}
 
 
+def out_names(players):
+    """Names of a team's players Daily Faceoff lists as out (injured reserve / out / LTIR / suspended;
+    day-to-day players still play). The same rule scratches them in the lines sync."""
+    return {p['name'] for p in players if (p['group'] == 'ir' and p['inj'] != 'dtd') or p['inj'] in OUT}
+
+
+def injured_by_team(refresh=False):
+    """{tri: {normalised name}} of the players who are out, from the saved Daily Faceoff copy
+    (downloaded when refresh=True or when there is no copy yet). ({}, warning) when unavailable."""
+    try:
+        data, info = fetch_all(refresh)
+    except Exception as e:
+        return {}, 'Injuries unknown (no Daily Faceoff data: %s).' % e
+    return {tri: {norm(n) for n in out_names(t.get('players', []))} for tri, t in data.items()}, info.get('warning')
+
+
 def fetch_all(refresh=True, max_age=6 * 3600):
     """-> (data {tri: team}, info {source, as_of, warning?}). Falls back to the saved copy when the download fails."""
     cached = None
@@ -123,7 +139,7 @@ class Planner:
             return {'tri': tri, 'name': t['name'], 'status': 'skip', 'reason': "this roster's slot columns for the team are not readable"}
         pool = self.pool(tri); info = pool
         pl = t['players']
-        injured_names = {p['name'] for p in pl if (p['group'] == 'ir' and p['inj'] != 'dtd') or p['inj'] in OUT}
+        injured_names = out_names(pl)
         injured_ids = set(); missing = []; notes = {'injured': [], 'missing': [], 'filled': [], 'kept_injured': [], 'dropped': []}
         for n in sorted(injured_names):
             i = self.match(n, pool)

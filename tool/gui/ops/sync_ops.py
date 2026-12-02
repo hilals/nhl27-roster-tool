@@ -3,7 +3,7 @@ import os, time, shutil
 import sync, eaattr
 from .common import TOOL, G_, _label, _has_row
 from .lines import lines_state, set_lines
-from .transfers import trade, replace, _bump_in, move_to
+from .transfers import trade, replace, _bump_in, _set_owner, _went, move_to
 
 _ctx = {}
 def _ahl(m):
@@ -65,21 +65,39 @@ def real_rosters(refresh=True):
     return {}, info
 
 def realcheck(m, refresh=True):
-    """Real NHL rosters (downloaded fresh each time, saved snapshot as fallback) vs the open roster: who is not on his real NHL team."""
-    from dfo_match import Matcher
-    api, info = real_rosters(refresh); mt = Matcher(m); d = m.d; out = []; n = 0; m._real = {}
+    """Real NHL rosters (downloaded fresh each time, saved snapshot as fallback) vs the open roster: who is not on his real NHL team.
+    Also remembers who is out injured (Daily Faceoff, saved copy) so a move sends injured players down before healthy ones."""
+    from dfo_match import Matcher, norm
+    from sources import dailyfaceoff
+    api, info = real_rosters(refresh); mt = Matcher(m); d = m.d; out = []; n = 0
+    # pass 1: match every real player. The matcher's nickname rule (same first 3 letters: Matt / Matthew) can give two real
+    # players the same game player (Andre Lee and Anders Lee): the exact name keeps him, the other one counts as missing.
+    recs = []; claims = {}
     for tri, pl in api.items():
         for rec in pl:
             n += 1; pos = rec[4]; name = rec[1] + ' ' + rec[2]
             i = mt.find(name, 'G' if pos == 'G' else ('D' if pos == 'D' else 'F'), tri)
-            if i is None: out.append({'team': tri, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': 'not in the game', 'status': 'missing', 'kind': 'missing'}); continue
-            m._real[i] = tri
-            T1 = sync.TRI_TEAM0[tri] + 1; cur_t = d.player_get(i, 'dXSB')
-            if cur_t != T1:
-                s = m.summary(i); cur = (s['team'] or s.get('club') or 'free agent') + ((' (%s farm team)' if 37 <= cur_t <= 68 else ' (property of %s)') % s['parent'] if s.get('parent') else '')
-                parked = cur_t > 32 and d.player_get(i, 'dbBW') == T1      # on the affiliate of his real team: the game's NHL team has no free roster row for him
-                out.append({'team': tri, 'id': i, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': cur, 'status': 'parked' if parked else 'wrong team', 'kind': 'parked' if parked else 'move'})
-    return {'checked': n, 'not_on_team': out, **info}
+            exact = i is not None and norm(' '.join(m.names[i])) == norm(name)
+            recs.append((tri, rec, name, pos, i))
+            if i is not None and (i not in claims or (exact and not claims[i][1])):
+                claims[i] = (len(recs) - 1, exact)
+    injured, inj_warn = dailyfaceoff.injured_by_team(refresh=False)
+    m._real = {}; m._injured = set()
+    for k, (tri, rec, name, pos, i) in enumerate(recs):
+        if i is not None and claims[i][0] != k:
+            i = None                                    # another real player has the better claim on that game player
+        if i is None: out.append({'team': tri, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': 'not in the game', 'status': 'missing', 'kind': 'missing'}); continue
+        m._real[i] = tri
+        if norm(name) in injured.get(tri, ()): m._injured.add(i)
+        T1 = sync.TRI_TEAM0[tri] + 1; cur_t = d.player_get(i, 'dXSB')
+        if cur_t != T1:
+            s = m.summary(i); cur = (s['team'] or s.get('club') or 'free agent') + ((' (%s farm team)' if 37 <= cur_t <= 68 else ' (property of %s)') % s['parent'] if s.get('parent') else '')
+            parked = cur_t > 32 and d.player_get(i, 'dbBW') == T1      # on the affiliate of his real team: the game's NHL team has no free roster row for him
+            out.append({'team': tri, 'id': i, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': cur, 'status': 'parked' if parked else 'wrong team',
+                        'kind': 'parked' if parked else 'move', 'injured': i in m._injured})
+    if inj_warn:
+        info = {**info, 'warning': ((info.get('warning') or '') + ' ' + inj_warn).strip()}
+    return {'checked': n, 'not_on_team': out, 'injured': len(m._injured), **info}
 
 
 
@@ -92,7 +110,7 @@ def apply_moves(m, ids):
         lab = _label(m, x); tri = real.get(x)
         if not tri: failed.append(lab + ': not matched to a real NHL team'); continue
         T = sync.TRI_TEAM0[tri] + 1; C = d.player_get(x, 'dXSB')
-        if C == T: log.append(lab + ': already on ' + tri); continue
+        if C == T: log.append('%s: already on %s by now, nothing to do.' % (lab, tri)); continue
         g = G_(m.summary(x)['pos']); cur_tri = sync.TEAM_NAME.get(C - 1) if 1 <= C <= 32 else None; near = m.summary(x).get('ovr', 60)
         cands = []
         for p in range(d.P.n):
@@ -103,14 +121,17 @@ def apply_moves(m, ids):
             cands.append((rank, abs(m.summary(p).get('ovr', 0) - near), p))
         if not cands:
             try: note = _bump_in(m, x, tri, g, real)
-            except Exception as e: failed.append('%s -> %s: %s' % (lab, tri, e)); continue
-            done += 1; log.append('%s -> %s. %s.' % (lab, tri, note)); continue
-        y = min(cands)[2]
+            except Exception as e: failed.append('%s → %s: %s' % (lab, tri, e)); continue
+            done += 1; log.append(note); continue
+        y = min(cands)[2]; ty = d.player_get(y, 'dXSB'); swap = _has_row(m, x)
         try:
-            msg = trade(m, x, y) if _has_row(m, x) else replace(m, y, x)
+            trade(m, x, y) if swap else replace(m, y, x)
+            A = _ahl(m); _set_owner(m, A, [x, y])          # x is now owned by his NHL team; y by whatever team he landed on
         except ValueError as e:
             failed.append('%s: %s' % (lab, e)); continue
-        done += 1; log.append('%s -> %s (swapped with %s). %s' % (lab, tri, _label(m, y), msg))
+        done += 1
+        log.append('%s: %s, swapped with %s: %s.%s' % (lab, _went(m, A, x, C), _label(m, y), _went(m, A, y, ty),
+                                                        " Each took the other's line spot." if swap else ''))
     d._maps = None
     return {'moved': done, 'lines': log, 'failed': failed}
 
