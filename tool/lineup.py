@@ -106,12 +106,58 @@ def _tag_rows(tm):
     if bad_columns(tm): return None
     return {b: v[0] for b, v in _held(tm).items()}
 
+_POS_NAME = {'C': 'centre', 'LW': 'left wing', 'RW': 'right wing', 'LD': 'left D', 'RD': 'right D'}
+
+def slot_name(tag):
+    """Readable name of a slot column (slotmap.py), e.g. 'Line 2 centre', 'Power play, line 1: left wing', 'Starting goalie'."""
+    for k, label, slots, tags in slotmap.MODES:
+        if tag in tags:
+            s = slots[tags.index(tag)]
+            if k == 'EVF': return 'Line %s %s' % (s[1], _POS_NAME[s[2:]])            # 'L2C'
+            if k == 'EVD': return 'Defence pair %s %s' % (s[1], _POS_NAME[s[2:]])    # 'P1LD'
+            if k == 'XA': return 'Extra attacker %s' % s
+            if k == 'SO': return 'Shootout shooter %s' % s
+            return '%s: %s' % (label, _POS_NAME.get(s, s))
+    if tag in slotmap.G_TAGS: return ('Starting goalie', 'Backup goalie')[list(slotmap.G_TAGS).index(tag)]
+    return 'hidden slot %s (no game screen shows it)' % tag
+
+def _names(xs, cap=8):
+    xs = list(xs)
+    s = ', '.join(xs[:cap])
+    return s + (' and %d more' % (len(xs) - cap) if len(xs) > cap else '')
+
+def describe_bad(holders, who):
+    """Plain-words account of slot columns that make a team unreadable. holders = {tag: [rows holding it]} for the bad tags
+    (no row, or two or more rows); who(row) = the name of the player on that row, or None for an empty row.
+    -> [(message, [slot names])]: one entry for the spots nobody holds, one for the spots held twice."""
+    out = []
+    spots = lambda n: '%d line spot%s' % (n, ' is' if n == 1 else 's are')
+    order = [t for t in ALL_TAGS if t in holders]
+    none = [t for t in order if not holders[t]]
+    if none:
+        out.append(('%s held by nobody, so the game has no player there' % spots(len(none)), [slot_name(t) for t in none]))
+    dup = [t for t in order if len(holders[t]) > 1]
+    if dup:
+        label = lambda r: who(r) or 'an empty roster row'
+        r0, n0 = collections.Counter(r for t in dup for r in set(holders[t])).most_common(1)[0]
+        if n0 == len(dup) > 1:
+            # one row is in every pair: it holds a second copy of spots the team's other rows hold too
+            others = sorted({label(r) for t in dup for r in holders[t] if r != r0})
+            out.append(('%s held by two players at once. One of the two is always %s; the other is one of: %s'
+                        % (spots(len(dup)), label(r0), _names(others)), [slot_name(t) for t in dup]))
+        else:
+            out.append(('%s held by two or more players at once' % spots(len(dup)),
+                        ['%s (%s)' % (slot_name(t), ' and '.join(label(r) for r in holders[t])) for t in dup]))
+    return out
+
 def explain_unreadable(m, tri):
     """Human-readable reason read_all() would return None for this team, or '' when it is readable."""
-    bad = bad_columns(Team(m, tri))
+    tm = Team(m, tri)
+    bad = bad_columns(tm)
     if not bad: return ''
-    names = ', '.join('%s (%s)' % (b, 'held by nobody' if n == 0 else 'held by %d players' % n) for b, n in bad.items())
-    return 'these slot columns are not held by exactly one roster row: ' + names
+    held = _held(tm); who = _who(m, tm)
+    parts = describe_bad({b: held.get(b, []) for b in bad}, lambda r: tm.name(who[r]) if r in who else None)
+    return '; '.join('%s: %s' % (msg, ', '.join(slots)) for msg, slots in parts)
 def _who(m, tm):
     who = {}
     for i in range(m.d.P.n):

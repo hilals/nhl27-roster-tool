@@ -91,11 +91,14 @@ function lcText(){   // the plain-text report, built once and reused by Copy and
     +(LC.line_editable?'':' - info only (this league has no roster rules, so no auto-repair)')+'\n';
   if(LC.with_issues===0)return s+'All teams are clean.\n';
   for(const t of LC.teams)if(t.issues.length){
-    s+='\n#'+t.number+(t.name?' '+t.name:'')+(LC.line_editable?(t.repair_offered?' (repair offered)':' (no auto-repair offered)'):'')+'\n';
-    for(const i of t.issues)s+='  - '+i.message+'\n';
+    s+='\n#'+t.number+(t.name?' '+t.name:'')+' - '+t.issues.length+' problem'+(t.issues.length===1?'':'s')+'\n';
+    for(const i of t.issues){s+='  - '+i.message+'\n';if(i.slots)s+='      Spots: '+i.slots.join(', ')+'\n'}
+    if(t.advice)s+='  What to do: '+t.advice+'\n';
   }
   return s;
 }
+function lcIssueHtml(i){   // one problem: the sentence, and the line spots it is about folded away
+  return '<div class="lcIss">'+esc(i.message)+(i.slots?'<details><summary>Show the '+i.slots.length+' spot'+(i.slots.length===1?'':'s')+'</summary><div class="sub">'+i.slots.map(esc).join(' · ')+'</div></details>':'')+'</div>'}
 function lcRender(){
   const out=$('#lcOut'),L=LC;if(!out||!L)return;
   out.style.display='';
@@ -113,8 +116,9 @@ function lcRender(){
   let h='<div class="lcTop"><b>'+esc(L.league_name)+': </b>'+L.teams_checked+' teams checked, '+L.with_issues+' with issue'+(L.with_issues===1?'':'s')+(L.line_editable?'':' — info only (no roster rules, so no auto-repair)')+'<span style="flex:1"></span><button id="lcCopy" title="Copy the report as plain text">Copy report</button><button id="lcSave" title="Download the report as a .txt file">Download report</button></div>';
   if(L.with_issues===0)h+='<div class="hint" style="padding:10px 0">All teams are clean: no missing goalie on the lines, the dressed counts match the league rules, and every line slot is held by a dressed player of the team.</div>';
   for(const t of L.teams)if(t.issues.length){
-    h+='<div class="lcTeam"><div><b>#'+t.number+(t.name?' '+esc(t.name):'')+'</b> <span class="sub">'+t.issues.length+' issue'+(t.issues.length===1?'':'s')+(L.line_editable?(t.repair_offered?' · repair offered':' · no auto-repair offered'):'')+'</span></div>'
-      +t.issues.map(i=>'<div class="lcIss">- '+esc(i.message)+'</div>').join('');
+    h+='<div class="lcTeam"><div><b>#'+t.number+(t.name?' '+esc(t.name):'')+'</b> <span class="sub">'+t.issues.length+' problem'+(t.issues.length===1?'':'s')+'</span></div>'
+      +t.issues.map(lcIssueHtml).join('')
+      +(t.advice?'<div class="lcAdv"><b>What to do:</b> '+esc(t.advice)+'</div>':'');
     if(L.line_editable&&t.repair_offered)h+='<div class="bar" style="margin-top:6px"><button class="primary lcFix" data-n="'+t.number+'" title="Re-deal this team\'s lines with the best available players (a preview first)">Repair lines</button></div>';
     h+='</div>';
   }
@@ -185,7 +189,7 @@ async function lcRepair(n){
   };
   const blocks=L=>'<b>Forwards</b><div>'+show('F',L.F)+'</div><b>Defence (3 pairs)</b><div>'+show('D',L.D)+'</div><b>Goalies</b><div>'+show('G',L.G)+'</div>';
   modal(`<h3 style="margin-top:0">Repair ${esc(pv.name||('team #'+pv.team))} lines?</h3>
-    <div class="sub">This re-deals the team with the best available players by overall and position (12 forwards, 6 defencemen, 2 goalies). It fixes: ${pv.fixes.map(x=>esc(x)).join('; ')}. Nothing is written to disk until you press Save, and the change is one Undo away.</div>
+    <div class="sub">This re-deals the team with the best available players by overall and position (12 forwards, 6 defencemen, 2 goalies). It fixes: ${pv.fixes.map(x=>esc(x.replace(/\.$/,''))).join('; ')}. Nothing is written to disk until you press Save, and the change is one Undo away.</div>
     <div class="grid2"><div><b>Current lines</b>${blocks(pv.before)}</div><div><b>Lines after the repair</b>${blocks(pv.after)}</div></div>
     <div class="bar"><button class="primary" id="lcGo" title="Apply the repair">Apply</button><button id="mc">Cancel</button></div>`);
   $('#mc').onclick=closeModal;

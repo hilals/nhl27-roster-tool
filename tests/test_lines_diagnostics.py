@@ -89,13 +89,23 @@ def test_no_goalie_on_the_lines_is_flagged_and_repaired():
     assert ops.lines_check(m, 'nhl')['with_issues'] == 0   # the re-deal re-dressed both goalies
 
 
+def test_roster_key_0_is_a_player_not_an_empty_row():
+    """In the NHL 27 saves Jordan Staal (player 0) holds the roster row with ZBac key 0. The check read key 0 as
+    'no player': it reported him without a roster spot, his row as empty and one skater too few dressed."""
+    m = one()
+    m.d.put(m.d.E, m.d.ef, 0, 'XSWT', 0)       # roster row 0 now carries key 0 ...
+    m.d.put(m.d.L, m.d.lf, 0, 'vfEq', 0)       # ... which the first ZBac row binds to player 0, as in the real saves
+    assert ops.lines_check(m, 'nhl')['with_issues'] == 0
+
+
 def test_too_few_dressed_is_flagged_and_repaired():
     m = one()
     for r in range(4):
         m.d.put(m.d.E, m.d.ef, r, 'TOnD', 0)   # scratch four forwards
     t = team_of(ops.lines_check(m, 'nhl'), 1)
     sk = next(i for i in t['issues'] if i['kind'] == 'dressed_skaters')
-    assert '14 skaters dressed' in sk['message'] and 'should be 18' in sk['message']
+    assert sk['message'] == '14 skaters dressed for games, but a team needs 18.'
+    assert t['advice'].startswith('Repair lines re-deals')
     assert t['repair_offered'] is True
     assert ops.lines_repair_preview(m, 1)['can_apply'] is True
     ops.lines_repair(m, 1)
