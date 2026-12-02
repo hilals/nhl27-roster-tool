@@ -58,10 +58,10 @@ def _bare_roster(folder, name):
     return r
 
 
-def test_ps5_save_refuses_another_slot_before_writing(faceoff):
+def test_ps5_copy_into_a_slot_the_game_has_not_created_is_refused_before_writing(faceoff):
     r = _bare_roster(faceoff["saves"] / "RosterCustom1", "RosterCustom1")
     target = faceoff["saves"] / "RosterCustom2"
-    with pytest.raises(ValueError, match="param.sfo"):
+    with pytest.raises(ValueError, match="does not exist in the game yet"):
         r.save(str(target), slot="RosterCustom2")
     assert not target.exists()
 
@@ -70,3 +70,27 @@ def test_ps5_save_refuses_a_title_change(faceoff):
     r = _bare_roster(faceoff["saves"] / "RosterCustom1", "RosterCustom1")
     with pytest.raises(ValueError, match="title"):
         r.save(title="My roster")
+
+
+def test_ps5_copy_into_an_existing_slot_keeps_its_own_param_bin(real_save, tmp_path):
+    """Copy the test slot into another existing slot: data and INDEX/NAME follow the target slot,
+    while sce_sys (the target's in-game name) is left alone. docs/ps5-save-slots.md"""
+    import shutil
+    import verify_crc
+    src_dir = tmp_path / "saves" / "RosterCustom1"
+    shutil.copytree(real_save, src_dir)
+    target = tmp_path / "saves" / "RosterCustom2"
+    shutil.copytree(real_save, target)
+    param = target / "sce_sys" / "param.bin"
+    param.write_bytes(b"TARGET-OWN-PARAM" * 83)                  # stands in for "Custom Roster 3"
+    (target / "NAME").write_bytes(b"RosterCustom2")
+    src = nhlsave.Roster(str(src_dir))
+    assert src.name == "RosterCustom1"
+    src.save(str(target), slot="RosterCustom2")
+    assert param.read_bytes() == b"TARGET-OWN-PARAM" * 83
+    assert (target / "NAME").read_bytes() == b"RosterCustom2"
+    index = (target / "INDEX").read_bytes()
+    assert b"RosterCustom2" in index and b"RosterCustom1" not in index
+    copy = nhlsave.Roster(str(target))
+    assert bytes(copy.db) == bytes(nhlsave.Roster(str(src_dir)).db)
+    assert verify_crc.check(bytes(copy.db)) == [] and verify_crc.check_index(str(target))
