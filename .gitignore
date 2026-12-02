@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pkl
+*.bak*
+
+# Game saves & assets (DATA_POLICY.md)
+roster.db
+*.sfo
+*.dds
+RosterBackups/
+user/
+
+# Local configuration & GUI caches
+config.json
+tool/gui/dfo_preview.json
+
+# Denylisted data files: EA dumps, scraped ratings & third-party rosters
+data/ea.txt
+data/ea300.txt
+data/ea_attr_extra.txt
+data/nhlratings.txt
+data/ovr_manual.txt
+data/ahl_rosters.txt
+data/manual_rosters_*.txt
+!data/manual_rosters_template.txt
+data/dfo_lines.py
+data/decode_round2.json
+data/links.json
+
+# Generated API caches & diagnostic logs
+data/api32.txt
+data/api32_hands.json
+data/api9.txt
+data/bio.txt
+data/draft_picks.txt
+data/mtl.txt
+data/prospects.txt
+data/prospects_report.txt
+data/dfo_cache.json
+data/teamsel_log.txt
+data/*.new
+data/*.prev
+
+# Packaging build artifacts (issue #32: downloaded interpreter, staged tree, zips)
+packaging/dist/
+
+.qwen/

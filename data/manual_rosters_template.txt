@@ -1,0 +1,27 @@
+# Template for a manual league rosters file (issue #22).
+#
+# One source per league that has no acceptable automated feed (see
+# docs/sync-sources.md, section 6: ECHL, OHL, WHL, QMJHL, SHL, Liiga, DEL,
+# Swiss National League, Czech league). To use one:
+#
+#   1. Copy this file to  data/manual_rosters_<league>.txt  where <league>
+#      is the league key shown on the Sync page (echl, ohl, whl, qmjhl, shl,
+#      liiga, del, swiss_nl, czech).
+#   2. Fill in the rosters below: one section per club, one player per line.
+#   3. Pick that league on the Sync page and run the preview.
+#
+# Format (identical to data/ahl_rosters.txt):
+#   == <club name>     one section per club - use the club names the game
+#                      knows (the Teams tab shows them, e.g. "Binghamton");
+#                      a section the save has no club for is reported, and
+#                      its players are listed as unmatched
+#   Name|Pos|YYYY-MM-DD   Pos: C, LW, RW, F, LD, RD, D, G (D/F are fine,
+#                      the policy ratings handle the position group)
+#   # ...                 comment lines are ignored
+#
+# These files are your local data: they are gitignored and never committed.
+# Replace the example club below; nothing here is a real player.
+
+== Example Club
+Jane Doe|C|2000-01-01
+John Roe|LD|1999-02-02

@@ -1,0 +1,84 @@
+"""Pure-helper tests for scripts/dump_leagues.py (no game needed). #6 / plan item 06"""
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(REPO_ROOT, "scripts"))
+
+import dump_leagues as dl
+
+
+class TestPrintableRuns(unittest.TestCase):
+    def test_finds_printable_runs_in_order(self):
+        rec = b"\x00\x01Ana\x00huck\x00\x00\x00BCD rest\x00"
+        self.assertEqual(dl.printable_runs(rec), ["Ana", "huck", "BCD rest"])
+
+    def test_short_runs_and_control_bytes_are_dropped(self):
+        rec = b"ab\x00\x01\x02 c\x00\xff\x80defg"
+        self.assertEqual(dl.printable_runs(rec), ["defg"])
+
+    def test_empty(self):
+        self.assertEqual(dl.printable_runs(b""), [])
+        self.assertEqual(dl.printable_runs(b"\x00\x01\x02"), [])
+
+
+class TestClassify(unittest.TestCase):
+    def test_baseline_boundaries(self):
+        self.assertEqual(dl.classify(1), "NHL")
+        self.assertEqual(dl.classify(32), "NHL")
+        self.assertEqual(dl.classify(37), "AHL")
+        self.assertEqual(dl.classify(68), "AHL")
+        self.assertEqual(dl.classify(69), "ECHL")
+        self.assertEqual(dl.classify(382), "misc 382")
+        self.assertEqual(dl.classify(383), None)  # gap between misc entries
+        self.assertEqual(dl.classify(603), "misc 603+")
+        self.assertEqual(dl.classify(604), "misc 603+")
+
+    def test_known_gap_between_nhl_and_ahl(self):
+        self.assertIsNone(dl.classify(33))
+        self.assertIsNone(dl.classify(36))
+
+    def test_custom_ranges(self):
+        self.assertEqual(dl.classify(7, ranges=[("x", 5, 9)]), "x")
+        self.assertIsNone(dl.classify(4, ranges=[("x", 5, 9)]))
+
+
+class TestSummarize(unittest.TestCase):
+    def test_min_avg_max(self):
+        self.assertEqual(dl.summarize([3, 1, 2]), {"min": 1, "max": 3, "avg": 2.0})
+
+    def test_single_value(self):
+        self.assertEqual(dl.summarize([5]), {"min": 5, "max": 5, "avg": 5.0})
+
+    def test_empty_is_none(self):
+        self.assertIsNone(dl.summarize([]))
+
+
+class TestPickSampleTeams(unittest.TestCase):
+    def test_one_per_band_closest_to_middle(self):
+        ranges = [("A", 1, 10), ("B", 11, 14)]
+        picked = dl.pick_sample_teams(range(14), ranges=ranges)
+        # band A: dXSB 1-10 -> indexes 0-9, mid 4.5 -> tie 4/5, smaller wins
+        # band B: dXSB 11-14 -> indexes 10-13, mid 11.5 -> tie 11/12, smaller wins
+        self.assertEqual(picked, [4, 11])
+
+    def test_bands_without_teams_are_skipped(self):
+        ranges = [("A", 1, 5), ("B", 6, 10)]
+        self.assertEqual(dl.pick_sample_teams([0, 1, 2], ranges=ranges), [2])
+
+    def test_single_team_band(self):
+        self.assertEqual(dl.pick_sample_teams([42], ranges=[("A", 43, 47)]), [42])
+
+    def test_default_ranges_deterministic(self):
+        a = dl.pick_sample_teams(range(700))
+        b = dl.pick_sample_teams(range(700))
+        self.assertEqual(a, b)
+        self.assertLessEqual(len(a), len(dl.BASELINE_RANGES))
+        for t in a:
+            self.assertIsNotNone(dl.classify(t + 1))  # every pick sits inside a baseline band
+
+
+if __name__ == "__main__":
+    unittest.main()

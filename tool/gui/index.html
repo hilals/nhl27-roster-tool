@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NHL 24 Roster Editor</title>
+<link rel="stylesheet" href="static/app.css">
+</head><body>
+<header>
+  <h1>NHL 24 <b>Roster Editor</b></h1>
+  <span class="tabs"><button id="tabP" class="on" title="Search and edit individual players">Players</button><button id="tabT" title="Browse NHL teams, check rosters and edit lines">Teams</button><button id="tabX" title="Roster checks, Daily Faceoff sync, player creation, CSV import, sharing and settings">Tools</button></span>
+  <span class="spacer"></span>
+  <label class="hl">Roster <select id="src"></select></label>
+  <button id="loadBtn" title="Load the selected roster slot from the game save">Load</button>
+  <span id="loaded" class="pill">nothing loaded</span>
+  <span class="vsep"></span>
+  <span id="editedCount" class="pill">0 players edited</span>
+  <button id="reviewBtn" title="Review the changes you have not saved yet, and undo or revert them">Review changes (0)</button>
+  <label class="hl">Save to <select id="target"></select></label>
+  <button id="saveBtn" class="primary" disabled title="Write all pending edits to the save file (a backup is made first)">Save</button>
+  <button id="discardBtn" disabled title="Throw away all unsaved edits and reload from the save">Discard</button>
+  <button id="copyToggle" title="Copy a roster into another slot, or restore a backup">Copy</button>
+</header>
+<div id="updBanner" class="banner" style="display:none"></div>
+<div id="copyPanel" class="panel" style="display:none;margin:10px 16px 0;padding:12px 14px">
+  <b>Copy a roster into another slot</b> <span class="sub">(backs up the target first; you can also pick a backup to restore it)</span>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">
+    <label>Copy from <select id="copySrc"></select></label>
+    <label>into <select id="copyDst"></select></label>
+    <button id="copyBtn" class="primary" title="Copy the chosen source roster into the chosen target slot (a backup is made first)">Copy</button>
+    <button id="copyCancel" title="Close without copying">Cancel</button>
+  </div>
+</div>
+<div id="journalDrawer" class="panel" style="display:none;margin:10px 16px 0;padding:12px 14px">
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px">
+    <b>Review changes</b> <span class="sub">(nothing is written to the game until you press Save)</span>
+    <span class="spacer"></span>
+    <button id="jUndo" disabled title="Undo the most recent change">Undo</button>
+    <button id="jRedo" disabled title="Bring back a change you undid">Redo</button>
+    <button id="jRevertAll" class="danger" disabled title="Revert every change you have not saved yet">Revert all</button>
+    <button id="jClose" title="Close this panel">Close</button>
+  </div>
+  <div id="jList"><div class="hint">No unsaved changes yet.</div></div>
+</div>
+<div id="modal"></div>
+<div id="setup"><div class="box">
+  <div class="step" id="setupStep">Step 1 of 2</div>
+  <h2 id="setupTitle">Where is your NHL 24 game?</h2>
+  <p id="setupSub">The editor could not find your NHL 24 saves yet. Press <b>Browse</b> and choose your NHL 24 game folder (the one that contains the <code>user</code> folder), or paste its path below. You only do this once; the choice is remembered.</p>
+  <div class="pr"><input id="setupPath" placeholder="For example  D:\Games\NHL 24" spellcheck="false"><button id="setupBrowse" class="primary" title="Open a folder picker to choose your NHL 24 game folder">Browse…</button></div>
+  <div class="err" id="setupErr"></div>
+  <div id="setupNone" class="callout" style="display:none">
+    <b>Your game folder looks right, but there is no Custom Roster in it yet.</b>
+    <p>NHL 24 only creates a Custom Roster file when you save a roster to a Custom Roster slot. The editor cannot make one from nothing, because the roster data belongs to the game.</p>
+    <ol><li>Start NHL 24 and save a roster to a Custom Roster slot, from the game's roster menu.</li><li>Close the game.</li><li>Come back here and press <b>Check again</b>.</li></ol>
+  </div>
+  <details id="setupLookedBox"><summary>Where I already looked</summary><div id="setupLooked"></div></details>
+  <div class="acts"><button id="setupCancel" title="Close without changing the game folder">Cancel</button><button class="primary" id="setupGo" title="Use the folder typed above as your NHL 24 game folder">Use this folder</button></div>
+</div></div>
+<div id="welcome"><div class="box">
+  <div class="step">Step 2 of 2</div>
+  <h2>Open a roster</h2>
+  <p>Your game folder is set. Now choose the roster you want to work on and press <b>Load</b>. You can change it later with the <b>Roster</b> box at the top.</p>
+  <div class="pr"><select id="welcomeSlot" title="The Custom Roster slots found in your game"></select><button id="welcomeLoad" class="primary" title="Open this roster in the editor">Load roster</button></div>
+  <div class="err" id="welcomeErr"></div>
+  <ul class="safe"><li>Loading only reads the roster. Nothing in your game changes until you press <b>Save</b>.</li><li>A backup is made before every save, and you can undo any change.</li><li>New to the editor? Try it on a spare slot, not your main roster.</li></ul>
+  <div class="acts"><button id="welcomeNo" title="Close this and choose a roster later with the Roster box at the top">Not now</button></div>
+</div></div>
+<div id="msg" class="msg"></div>
+<main>
+  <section class="panel" id="lsec"><div id="splitter" title="Drag to resize the list"></div>
+    <div class="filters">
+      <input id="q" placeholder="Search name…" autocomplete="off">
+      <select id="team"><option value="">All teams</option></select>
+      <select id="pleague" title="Limit the list to one league. Picking a league also switches the level filter to Everyone."></select>
+      <select id="pos"><option value="">All pos</option><option>F</option><option>D</option><option>C</option><option>LW</option><option>RW</option><option>LD</option><option>RD</option><option>G</option></select>
+      <select id="lvl" title="Which players to list. With a team picked, Prospects / AHL show that club's players."><option value="nhl">NHL roster</option><option value="pros">Prospects</option><option value="ahl">AHL</option><option value="other">Other / free agents</option><option value="all">Everyone</option></select>
+    </div>
+    <div class="filters adv">
+      <span class="flabel" title="Extra filters for the player list">More filters</span>
+      <label class="hl">Age <input id="agemin" type="number" min="0" max="99" placeholder="min" title="Minimum age (empty = any)">–<input id="agemax" type="number" min="0" max="99" placeholder="max" title="Maximum age (empty = any)"></label>
+      <label class="hl">Ovr <input id="ovmin" type="number" min="0" max="99" placeholder="min" title="Minimum overall (empty = any)">–<input id="ovmax" type="number" min="0" max="99" placeholder="max" title="Maximum overall (empty = any)"></label>
+      <label class="hl">Hand <select id="hand" title="Which hand the player shoots with"><option value="">All</option><option value="R">Right</option><option value="L">Left</option></select></label>
+      <label class="hl">X-Factor <select id="xf" title="Only players that have this X-Factor"></select><select id="xflvl" title="Only this level of the X-Factor (pick an X-Factor first)"><option value="">any level</option><option value="1">Specialist</option><option value="2">All-Star</option><option value="3">Elite</option></select></label>
+      <label class="chk" title="Only list players without a team"><input type="checkbox" id="fa">Free agents only</label>
+    </div>
+    <div id="cmpTray" class="filters" style="display:none" title="Side-by-side comparison: add 2 to 4 players with the Compare button on their page, then press Compare.">
+      <span class="flabel" title="Side-by-side comparison of 2 to 4 players">Compare</span>
+      <span id="cmpChips" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+      <button id="cmpGo" disabled>Compare (0)</button>
+      <button id="cmpClear" title="Remove all players from the compare tray">Clear</button>
+    </div>
+    <div id="bulkBar" class="filters" style="display:none">
+      <span class="flabel" title="Apply one change to every selected player">Bulk edit</span>
+      <select id="bulkOp" title="What to apply to the selected players">
+        <option value="attr_set">Set attribute to…</option>
+        <option value="attr_add">Add to attribute…</option>
+        <option value="hand">Set handedness</option>
+        <option value="move_team">Move to NHL team…</option>
+        <option value="portrait_reset">Reset portraits</option>
+      </select>
+      <span id="bulkParams" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"></span>
+      <span class="spacer"></span>
+      <span id="bulkCnt" class="sub"></span>
+      <button class="primary" id="bulkGo" title="Apply to the selected players. Nothing is written to the game until you press Save.">Apply…</button>
+    </div>
+    <div id="list"><div class="hint">No roster is open yet.<br><button class="primary" id="openWelcome">Choose a roster to open</button></div></div>
+    <div id="total" class="hint"></div>
+  </section>
+  <section class="panel" id="detail"><div class="hint">Select a player.</div></section>
+</main>
+<main id="toolsMain">
+  <nav id="toolsNav">
+    <button data-sec="check" title="Check rosters against the real NHL" class="on"><b>Check real rosters</b><span>Compare with the NHL, move or create players</span></button>
+    <button data-sec="dfo" title="Sync lines from Daily Faceoff"><b>Sync with Daily Faceoff</b><span>Lines, power play and penalty kill</span></button>
+    <button data-sec="ahlsync" title="Sync the AHL club rosters from the static file"><b>Sync AHL rosters</b><span>Club moves, releases and new players</span></button>
+    <button data-sec="sync" title="Sync any registered source: preview the changes, tick what to apply, search-and-link the unmatched"><b>Sync (all sources)</b><span>Pick a source, preview, tick, apply</span></button>
+    <button data-sec="fix" title="Repair rosters and lines"><b>Fix roster problems</b><span>Lines and leftover players</span></button>
+    <button data-sec="offseason" title="Guide the open roster through the end of the season"><b>Offseason wizard</b><span>Age, retire, draft, assign, fix the lines</span></button>
+    <button data-sec="create" title="Create a new player"><b>Create a player</b><span>New free agent, or take a spot</span></button>
+    <button data-sec="portraits" title="Manage the custom portrait pictures of your players"><b>Portrait library</b><span>Pictures, re-link, bulk import</span></button>
+    <button data-sec="csv" title="Export and import a CSV"><b>Export / import</b><span>Edit ratings in a spreadsheet</span></button>
+    <button data-sec="patch" title="Share roster card changes as a patch file"><b>Roster patch</b><span>Send or apply your card changes</span></button>
+    <button data-sec="share" title="Share the tool with a friend"><b>Share roster</b><span>Zip with an installer</span></button>
+    <button data-sec="settings" title="Game folder and other settings"><b>Game folder</b><span>Where your saves are found</span></button>
+    <button data-sec="backups" title="Backups the tool made, and how to manage them"><b>Backups</b><span>Restore one, or move old ones to the Recycle Bin</span></button>
+    <button data-sec="help" title="How the tool works, and how to report a problem"><b>Help &amp; diagnostics</b><span>What the tool does; support bundle</span></button>
+  </nav>
+  <div id="toolsBody">
+  <section class="panel card tsec" data-sec="settings"><h3>Game folder</h3>
+    <div class="sub">The editor reads and writes your NHL 24 roster saves here. Every save first copies what was there into the backups folder.</div>
+    <div class="kv" id="pathsInfo"></div>
+    <div class="bar" style="margin-top:0"><button id="changeFolder" title="Pick a different NHL 24 game folder">Change game folder</button></div></section>
+  <section class="panel card tsec" data-sec="backups"><h3>Backups</h3>
+    <div class="sub">Before every save, copy or restore, the tool copies what is in the target slot into the backups folder (see Game folder). Nothing is ever deleted permanently: <b>Trash</b> moves a backup into your computer's Recycle Bin (restorable from there), and the only thing that happens on its own is that backups beyond the limit below are marked <b>old</b>. Restoring a backup reuses the Copy panel in the top bar: it overwrites the slot you pick (the slot's current content is backed up first).</div>
+    <div class="bar" style="margin-top:0"><label>Mark a backup old once there are more than this many from the same slot <input id="bkKeep" type="number" min="1" max="1000" style="width:90px"></label><button id="bkKeepSave" title="Remember the limit; only affects the 'old' marking, never deletes anything">Save limit</button></div>
+    <table class="tbl" id="bkList"></table>
+    <div class="bar"><button id="bkTrashOld" title="Move every backup marked old into the Recycle Bin (nothing is deleted permanently)">Trash all backups marked old</button></div>
+  </section>
+  <section class="panel card tsec" data-sec="share"><h3>Share roster</h3>
+    <div class="sub">Makes a zip of the open roster as it is saved, named with today's date, with an installer: the person you send it to double-clicks <b>install-roster.bat</b>, enters their game folder and picks a free Custom Roster slot (their old roster in that slot is backed up first). Save your edits first, because the zip contains what is saved, not unsaved edits.</div>
+    <div class="bar" style="margin-top:0"><input id="shareTitle" placeholder="Optional name, e.g. Utah Mammoth + Roster Update" style="min-width:320px"><button id="shareBtn" title="Build a zip of the tool that you can give to someone else (contains no game data)">Download zip</button></div>
+    <div id="shareOut" class="hint"></div></section>
+  <section class="panel card tsec" data-sec="csv"><h3>Export / import CSV</h3>
+    <div class="sub">Export every player of the open roster (ratings, role, potential, X-Factors, attributes) to a spreadsheet. Edit ovr, role, pot or attribute columns and import it back (X-Factor columns xf1-xf3 are exported but not imported yet): you get a preview first, nothing is saved until you press Save.</div>
+    <div class="bar" style="margin-top:0"><a href="/api/export.csv"><button title="Download all players of the open roster as a CSV file you can edit and import again">Download CSV</button></a></div>
+    <div class="bar"><input type="file" id="csvFile" accept=".csv,text/csv"><button id="csvPrev" title="Show what the CSV would change, without changing anything yet">Preview import</button></div>
+    <div id="csvOut"></div></section>
+  <section class="panel card tsec" data-sec="patch"><h3>Roster patch</h3>
+    <div class="sub">A patch is a small text file (<b>.nhlpatch.json</b>) of the card changes you made in the open roster - overall, role, potential, X-Factors and attribute edits, plus any players you created. Send it to someone else, or apply it to a different roster with the same players. It carries no portraits, database details, or ratings you did not touch. Line changes and team moves are not part of a patch yet.</div>
+    <div class="bar" style="margin-top:0"><button id="patchExp" title="Download the card changes in the open roster as a .nhlpatch.json file">Download patch</button></div>
+    <div class="bar"><input type="file" id="patchFile" accept=".json,application/json"><button id="patchPrev" title="Show what the patch would change, without changing anything yet">Preview patch</button></div>
+    <div id="patchOut"></div></section>
+  <section class="panel card tsec on" data-sec="check"><h3>Check against the real NHL rosters</h3>
+    <div class="sub">Downloads the current rosters of all 32 NHL teams (falls back to the last saved copy if that fails) and lists real NHL players who are on the wrong team in the open roster or missing from the game. Tick players, then <b>Move selected</b> (swaps each one with a same-position player who does not belong on that team) or <b>Create missing</b>. Nothing is saved until you press Save.</div>
+    <div class="bar" style="margin-top:0"><button id="rcBtn" title="Download the current NHL rosters and compare them with the game">Run check</button></div><div id="rcOut"></div></section>
+  <section class="panel card tsec" data-sec="dfo"><h3>Sync lines from Daily Faceoff</h3>
+    <div class="sub">Downloads the current line combinations of all 32 teams from dailyfaceoff.com and shows what each team would look like in the open roster. Nothing changes until you press <b>Apply</b>, and nothing is written to disk until you save as usual (a backup is made first).</div>
+    <div class="issues" style="margin:8px 0"><b>Injured players will be scratched.</b> The game has no injuries, so players Daily Faceoff lists on injured reserve are left out of the lines and their slot goes to the best healthy player of that position on the team. If your roster has nobody else for a slot, the injured player is kept and flagged. Players Daily Faceoff lists as day-to-day stay in.</div>
+    <div class="sub">Synced: forward lines, defence pairs, goalies, power play 1 and 2, penalty kill 1 and 2. The 4-man power play, penalty kill 3, 3-man penalty kill, 4 on 4, 3 on 3, extra attacker and shootout keep their current players (a player who stops dressing hands his roles to his replacement). Players Daily Faceoff lists who are not on that team in your roster are skipped and the slot is filled.</div>
+    <div class="bar" style="margin-top:0"><button id="dfoBtn" title="Download the latest lines from Daily Faceoff and show a preview; nothing is changed until you apply">Download lines and preview</button></div><div id="dfoOut"></div></section>
+  <section class="panel card tsec" data-sec="ahlsync"><h3>Sync the AHL rosters</h3>
+    <div class="sub">Reads the static AHL rosters file (<b>data/ahl_rosters.txt</b>: one section per club, entries are <i>name|position|birth date</i>) and shows who would move between clubs, who would be released to the free agents, and who would be created. Created players get the tool's policy ratings (see GUI_README.md); exact cards can be pinned in the local <b>data/ratings_override.csv</b>. Existing players' ratings, roles, potential and X-Factors are never touched. Nothing changes until you press <b>Apply</b>, and nothing is written to disk until you save as usual (a backup is made first).</div>
+    <div id="ahlFileInfo" class="hint" style="margin:8px 0 12px 0"></div>
+    <div class="bar" style="margin-top:0"><button id="ahlBtn" title="Read data/ahl_rosters.txt and show what would change; nothing is changed until you apply">Preview changes</button><button id="ahlFetchBtn" class="primary" title="Download current AHL rosters directly from the official web feed into data/ahl_rosters.txt">Fetch latest from web</button></div><div id="ahlOut"></div></section>
+  <section class="panel card tsec" data-sec="sync"><h3>Sync from a source (all sources)</h3>
+    <div class="sub">One page for every source the tool knows (Daily Faceoff, the AHL file, and any future ones): pick a source and <b>Preview changes</b> shows every change it would make, grouped and tickable (the tickable kinds depend on what the source provides). <b>Apply ticked</b> runs exactly the ticked changes on the open roster as one undoable batch - nothing is written to disk until you save as usual (a backup is made first). Players the source lists that the tool could not match are listed under <b>Unmatched</b>: search the open roster by name and <b>Link</b> the right player - the link is remembered locally in <b>data/links.json</b> (never shared, uploaded or committed) and wins over name matching in the next preview for that source. The Daily Faceoff section above keeps its team-level view and report export.</div>
+    <div class="bar" style="margin-top:0"><select id="syncSrc" title="Which source to sync"></select>
+      <button id="syncPrev" title="Fetch the source data and show what would change; nothing is changed until you apply">Preview changes</button>
+      <label class="f" id="syncRfWrap" style="display:none"><input type="checkbox" id="syncRf"> refresh the data</label></div><div id="syncOut"></div></section>
+  <section class="panel card tsec" data-sec="fix"><h3>Fix roster problems</h3>
+    <div class="sub">Two clean-up tools. Both only change the roster that is open; nothing is saved until you press Save.</div>
+    <div class="cform">
+      <div class="cg"><h4>Check & repair lines</h4>
+        <div class="sub" style="margin:0 0 12px">Scans all teams in a league for illegal line assignments (players duplicated in multiple slots, missing goalies, or players who left the team). View the flagged teams and repair them individually or all at once.</div>
+        <div class="bar" style="margin:0 0 12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+          <label class="f" style="margin:0">League <select id="lcLeague"></select></label>
+          <button id="lcBtn" class="primary" title="Scan every team in the selected league for line issues">Scan lines</button>
+          <button id="lcRepairAllBtn" class="primary" style="display:none" title="Repair lines on all flagged teams in this league">Repair all flagged teams</button>
+        </div>
+        <div id="lcOut" style="display:none"></div></div>
+      <div class="cg"><h4>Leftover NHL players</h4>
+        <div class="sub" style="margin:0 0 12px">Finds real NHL players who are in the game but are neither on their NHL team nor on its farm team (AHL), for example free agents, and puts them on the farm team, because the game's NHL roster has no free spot for them. It also fixes the "owner" NHL club shown for players already on a farm team. You see a preview first.</div>
+        <button id="parkPrev" title="Preview moving NHL-owned players who are not on an NHL roster down to their farm team">Send leftover NHL players to their farm team (preview)</button></div>
+      <div id="fixOut"></div>
+    </div>
+  </section>
+  <section class="panel card tsec" data-sec="offseason"><h3>Offseason wizard</h3>
+    <div class="sub">Six optional end-of-season steps, in order: <b>age</b> everyone by N years, <b>retire</b> the veterans over an age (this game has no retirement flag, so they go to the free agents - the game never culls by age on its own), <b>draft</b> the class from the local file <b>data/draft_picks.txt</b> (a missing file just skips the step), <b>assign</b> the drafted free agents to their drafting team, fix players left <b>unsigned</b> from a team, and <b>fill</b> the lines of every roster-rule team to its league rules (18 skaters + 2 goalies). Preview any step first: a preview changes nothing. Each applied step is one undoable operation, so one Undo takes exactly one step back. Created draftees are structural and clear with Discard. Nothing is written to disk until you press Save.</div>
+    <div class="cform">
+      <div class="cg"><h4>1 · Age everyone</h4>
+        <div class="sub" style="margin:0 0 12px">Every player with a stored birth year gets N older years. Records with no usable birth year stay put and are listed for review, as are results that look implausible. Ratings, lines and teams are not touched.</div>
+        <label class="f">Years to add<input id="osAgeN" type="number" min="1" max="50" value="1"></label>
+        <div class="bar" style="margin:0"><button id="osPrev_age" title="Show who would age and what looks odd; changes nothing">Preview</button></div>
+        <div id="osOut_age"></div></div>
+      <div class="cg"><h4>2 · Retire the veterans</h4>
+        <div class="sub" style="margin:0 0 12px">Players aged at least the value below, on a team of a league with roster rules, are released to the free agents (the save has no retirement field). Each one needs a spare free agent of the same position group to take his roster row; without one he is reported, not moved.</div>
+        <label class="f">Retire players at this age and over<input id="osRetAge" type="number" min="16" max="60" value="42"></label>
+        <div class="bar" style="margin:0"><button id="osPrev_retire" title="Show who would be released and whether each has a spare free agent; changes nothing">Preview</button></div>
+        <div id="osOut_retire"></div></div>
+      <div class="cg"><h4>3 · Add the draft class</h4>
+        <div class="sub" style="margin:0 0 12px">Creates a free agent for every pick in <b>data/draft_picks.txt</b> that is not in the save yet (one line per pick: <i>year|overall|round|team|first|last|pos|club|league</i>). New draftees get the tool's policy ratings and no X-Factors. The file is local-only (gitignored); a missing file skips the step gracefully.</div>
+        <div class="bar" style="margin:0"><button id="osPrev_draft" title="Show who would be created and who is already in the save; changes nothing">Preview</button></div>
+        <div id="osOut_draft"></div></div>
+      <div class="cg"><h4>4 · Assign the draftees</h4>
+        <div class="sub" style="margin:0 0 12px">Puts drafted free agents from the recent draft window (the 2024 draft and later, aged 23 or under) on the team that drafted them, when that team is in a league with roster rules. Undrafted players and players holding an old draft tag stay off-team.</div>
+        <div class="bar" style="margin:0"><button id="osPrev_assign" title="Show which drafted free agents would join their drafting team; changes nothing">Preview</button></div>
+        <div id="osOut_assign"></div></div>
+      <div class="cg"><h4>5 · Fix the unsigned</h4>
+        <div class="sub" style="margin:0 0 12px">Players on a roster-rule team without a roster row go to the free agents; free agents who still hold roster rows have those rows backfilled by a spare free agent of the same position. Anything the wizard cannot decide (a player whose rows sit on other teams) is listed for manual fixing - it never guesses.</div>
+        <div class="bar" style="margin:0"><button id="osPrev_unsigned" title="Show the unsigned players and the rows they would hold, and how each would be fixed; changes nothing">Preview</button></div>
+        <div id="osOut_unsigned"></div></div>
+      <div class="cg"><h4>6 · Fill the lines</h4>
+        <div class="sub" style="margin:0 0 12px">Re-deals the default lines of every team in a league with roster rules that does not meet them (e.g. 18 skaters + 2 goalies in the NHL), using the players already on that team. Teams the repair cannot fill are reported, not forced.</div>
+        <div class="bar" style="margin:0"><button id="osPrev_fill" title="Show which teams would be re-dealt and why; changes nothing">Preview</button></div>
+        <div id="osOut_fill"></div></div>
+    </div>
+  </section>
+  <section class="panel card tsec" data-sec="create"><h3>Create a player</h3>
+    <div class="sub">Make a new player from scratch. Fill in the basics, then choose whether he starts as a free agent or takes over an existing player's roster spot.</div>
+    <div class="cform">
+      <div class="cg"><h4>Player</h4><div class="grid3">
+        <label class="f">First name<input id="cFirst"></label><label class="f">Last name<input id="cLast"></label>
+        <label class="f">Position<select id="cPos"><option>C</option><option>LW</option><option>RW</option><option>LD</option><option>RD</option><option>G</option></select></label>
+        <label class="f">Birth date<input id="cDob" type="date" value="2004-01-01"></label>
+        <label class="f">Jersey #<input id="cNum" type="number" min="1" max="99" value="88"></label></div></div>
+      <div class="cg"><h4>Ratings</h4><div class="grid3">
+        <label class="f">Overall<input id="cOvr" type="number" min="40" max="99" value="65"></label>
+        <label class="f">Role<select id="cRole"></select></label>
+        <label class="f">Potential<select id="cPot"><option>MED</option><option>HIGH</option><option>LOW</option></select></label></div></div>
+      <div class="cg"><h4>Draft <span class="tag">optional</span></h4><div class="grid3">
+        <label class="f">Draft year<input id="cDY" type="number" min="1990" max="2026"></label>
+        <label class="f">Overall pick<input id="cDP" type="number" min="1" max="300"></label>
+        <label class="f">Round<input id="cDR" type="number" min="1" max="9"></label>
+        <label class="f">Drafted by<select id="cDT"></select></label></div></div>
+      <div class="cg"><h4>Team spot</h4>
+        <label class="opt"><input type="radio" name="cPlace" value="fa" checked><div><b>Free agent</b><span>No team yet. Put him on a team later with Trade / Replace on his player page.</span></div></label>
+        <label class="opt"><input type="radio" name="cPlace" value="team"><div><b>Replace a player</b><span>He takes that player's roster spot (team, jersey number, line spot). The player he replaces becomes a free agent. Same position group only.</span></div></label>
+        <div id="cReplRow"><button id="cPick" title="Pick the existing player that the new player will take the place of">Choose player to replace</button><span id="cWho" class="pill">nobody chosen</span></div></div>
+      <div class="bar" style="margin:0"><button class="primary" id="cGo" title="Create the new player with the values above">Create player</button><span class="hint" style="padding:0">Nothing is saved until you press Save.</span></div>
+    </div>
+  </section>
+<section class="panel card tsec" data-sec="portraits"><h3>Portrait library</h3>
+    <div class="sub">Every custom portrait in <code>user/portrait_override</code>. Portraits are pictures the game reads when it starts, so restart the game to see a change; a picture saved here is written straight away (not part of Save). Use a head-and-shoulders photo with the face in the middle and the shoulders at the bottom edge; a PNG with a transparent background looks best.</div>
+    <div class="sub">On screens that show many players at once (team select, scouting lists) the game always shows the grey silhouette, even for players who have a custom portrait - the picture appears on the single-player screens. Players you create in the editor get a placeholder file so the game keeps tracking them; until one gets a picture he shows as the silhouette.</div>
+    <div class="bar" style="margin-top:0"><input type="file" id="plImport" accept="image/png,image/jpeg,image/webp" multiple style="display:none"><button id="plImportBtn" title="Add portraits from image files named like the players, for example Connor McDavid.png">Import portraits from files</button><button id="plRefresh" title="Re-scan the portrait_override folder">Refresh</button></div>
+    <div id="plOut"></div></section>
+  <section class="panel card tsec" data-sec="help"><h3>Help</h3>
+    <div class="kv"><div>Tool version</div><div><code id="helpVer">…</code></div></div>
+    <div class="bar" style="margin-top:0"><button id="updBtn" title="Reads the GitHub releases page and tells you if a newer version is out. Nothing is downloaded or installed.">Check for updates</button><label class="chk" title="When on, the editor asks the GitHub releases page once a day when it starts and shows a notice if a newer version is out. It sends nothing about you or your rosters."><input type="checkbox" id="updAuto">Tell me when a new version is out</label></div>
+    <div id="updOut" class="hint"></div>
+    <h4>What the tool does</h4>
+    <div class="sub"><b>Players tab:</b> search and filter every player in the save, edit overall / role / potential / X-Factors / attributes / portrait, trade or replace players, and revert a single player's edits.
+    <b>Teams tab:</b> NHL teams get the full editor — roster rows, dressed flags, lines and special teams; the other own-league teams (AHL, ECHL, CHL, European leagues) also get the lines editor, and the remaining leagues (classic / legends blocks, national teams and some test leagues) are listed read-only.
+    <b>Tools tab:</b> check against the real NHL rosters, sync lines from Daily Faceoff, fix lines and leftover players, create players, export / import CSV, share a roster zip, set the game folder — and this page.</div>
+    <h4>Glossary</h4>
+    <div class="kv">
+      <div>Slot</div><div>A roster save inside the game: <code>RosterCustom1</code>–<code>RosterCustom6</code>. Slot 4 is the game's "Main" roster; the others are free to use. Only slots marked writable can be saved to.</div>
+      <div>Roster row</div><div>The game-side row that gives a player a spot on a team: which team, whether he dresses, and which line slots he fills. A player can be on a team without a row (e.g. a farm-team player).</div>
+      <div>Line slot</div><div>An entry in a lineup: line / pair / goalie positions plus power play and penalty kill spots. Each slot points at a roster row.</div>
+      <div>X-Factors</div><div>In-game perks (e.g. Two-way, Hustler) that slightly shape a player's development; one X-Factor per player, plus a few attribute modifiers.</div>
+      <div>Dressed</div><div>In the active lineup: 18 skaters and 2 goalies per team.</div>
+      <div>Backup</div><div>A timestamped copy of a slot, made before every write (save, copy, restore) so nothing is ever lost.</div>
+    </div>
+    <h4>Safety</h4>
+    <div class="sub">Nothing is written to disk until you press <b>Save</b> (or apply a copy). Every write backs the affected slot up first, and there is no delete button anywhere in the tool.</div>
+    <h4>Something goes wrong?</h4>
+    <div class="sub">Before you report a problem, create the diagnostics bundle below and attach the zip. The bundle <b>never contains save data</b> — no player names, ratings or roster rows — and your user name is replaced with <code>&lt;user&gt;</code> in all paths.</div>
+    <div class="kv">
+      <div><code>versions.txt</code></div><div>Tool version, Python version and location, platform, lz4 / xxhash status.</div>
+      <div><code>config.txt</code></div><div>Path settings (game folder, saves, backups, portraits) with the user name redacted, plus <code>config.json</code>.</div>
+      <div><code>server_log.txt</code></div><div>The last 200 request lines of the tool's local server.</div>
+      <div><code>selftest.txt</code></div><div>Import checks, game-folder detection, and — when a roster is open — player count, unsaved-edit count and a read-back CRC check of the open slot on disk.</div>
+      <div><code>MANIFEST.txt</code></div><div>This file list with the size of each entry.</div>
+    </div>
+    <div class="bar" style="margin-top:0"><button id="diagBtn" title="Download a zip with the tool version, redacted path settings, the recent request log and self-test results (no save data)">Create diagnostics bundle</button></div>
+    <div id="diagOut" class="hint"></div></section>
+
+  </div>
+</main>
+<main id="teamsMain">
+  <section class="panel"><div id="leagueBar"><label class="hl" title="Which league to list. The NHL keeps the full editor; the other leagues are list-only, except the ones whose lines can be edited (AHL, ECHL, CHL and the European leagues).">League <select id="league"></select></label></div><div id="tcmpTray" class="filters" style="display:none" title="Side-by-side comparison of 2 to 4 teams of the selected league: add teams with the Compare button on their page, then press Compare."><span class="flabel" title="Side-by-side comparison of 2 to 4 teams (stays inside the selected league)">Compare</span><span id="tcmpChips" style="display:flex;gap:6px;flex-wrap:wrap"></span><button id="tcmpGo" disabled>Compare (0)</button><button id="tcmpClear" title="Remove all teams from the compare tray">Clear</button></div><div id="teamList"><div class="hint">No roster is open yet. Pick one in the Roster box at the top and press Load.</div></div><div class="hint">Dressed = skaters / goalies in the game lineup (should be 18 / 2).</div></section>
+  <section class="panel" id="teamDetail"><div class="hint">Select a team.</div></section>
+</main>
+<div class="log" id="log"></div>
+<script src="static/js/api.js"></script>
+<script src="static/js/ui.js"></script>
+<script src="static/js/xfinfo.js"></script>
+<script src="static/js/players.js"></script>
+<script src="static/js/teams.js"></script>
+<script src="static/js/portraits.js"></script>
+<script src="static/js/lines.js"></script>
+<script src="static/js/tools.js"></script>
+<script src="static/js/compare.js"></script>
+<script src="static/js/portraitlib.js"></script>
+
+</body></html>

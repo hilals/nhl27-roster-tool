@@ -1,0 +1,42 @@
+name: Release (Windows package)
+
+# Issue #32 (plan item 32): on a v* tag, build the one-click Windows package
+# on a clean runner, smoke-test it on its bundled interpreter (no system
+# Python is used by the staged copy), and attach the zip to the release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows-package:
+    name: build + smoke-test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # The build needs git (preinstalled on the runner) and PowerShell only;
+      # the embedded CPython it downloads does all the Python work, so the
+      # staged package is exactly what a user without Python would get.
+      - name: Build the package (embed Python, stage, hygiene check, zip, smoke-test)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging/build_windows.ps1 -Smoke
+
+      # The editor's "Update now" button checks the download against this file before it installs anything.
+      - name: Write the SHA-256 checksum next to the zip
+        shell: powershell
+        run: |
+          Get-ChildItem packaging/dist/nhl24-roster-editor-v*.zip | ForEach-Object {
+            $h = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower()
+            "$h  $($_.Name)" | Set-Content -Encoding ascii ($_.FullName + '.sha256')
+          }
+
+      - name: Attach the zip and its checksum to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            packaging/dist/nhl24-roster-editor-v*.zip
+            packaging/dist/nhl24-roster-editor-v*.zip.sha256

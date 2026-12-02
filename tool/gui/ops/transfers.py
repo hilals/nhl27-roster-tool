@@ -1,0 +1,415 @@
+"""Trade and replace: two players swap roster rows between teams (issue #3: moved from ops.py).
+Also move_to / plan_move: a generalised move between any two teams of any league,
+including free agents (issue #13, plan item 13)."""
+import collections
+import sync, lineup, leagues
+from .common import G_, _label, _mark, _team_of, _has_row, _same_kind, _spare_fas
+from .lines import lines_state
+
+def trade(m, a, b):
+    """a and b trade places (team, parent club, roster row incl. line spot). Same position group only."""
+    if a == b: raise ValueError('pick two different players')
+    ga, gb = G_(m.summary(a)['pos']), G_(m.summary(b)['pos'])
+    if ga != gb: raise ValueError('trade a forward for a forward, a defenceman for a defenceman, a goalie for a goalie (they swap roster rows)')
+    tma, ta = _team_of(m, a); tmb, tb = _team_of(m, b)
+    if ta == tb: raise ValueError('both players are on the same team')
+    lineup.swap_rows(tma, a, b)
+    na, nb = m.summary(a), m.summary(b)
+    _mark(m, [a, b], 'Trade', f'{_label(m, a)} <-> {_label(m, b)}')
+    m.sidx_structural()   # issue #34: both players changed team/league/club
+    return f'{_label(m, a)} is now with {na["team"] or na.get("club")}, {_label(m, b)} with {nb["team"] or nb.get("club")}. Each took the other\'s line spot.'
+
+def replace(m, out, inn):
+    """`inn` (free agent / any player without a row on that team) takes `out`'s roster row; `out` goes to inn's old team or becomes a free agent."""
+    if out == inn: raise ValueError('pick two different players')
+    if G_(m.summary(out)['pos']) != G_(m.summary(inn)['pos']): raise ValueError('same position group only (forward / defence / goalie)')
+    tm, t = _team_of(m, out); d = m.d
+    ti = d.player_get(inn, 'dXSB')
+    if ti == t: raise ValueError('he is already on that team')
+    par = d.player_get(out, 'dbBW') if t > 32 else None
+    if ti >= 1 and lineup.Team(m, ti - 1).row_of(inn, ti - 1) is not None:
+        lineup.swap_rows(tm, out, inn); how = f'{_label(m, out)} went to his old team'
+    else:
+        lineup.remap_in(tm, inn, out, parent=par); how = f'{_label(m, out)} is now a free agent'
+    _mark(m, [inn, out], 'Replace', f'{_label(m, inn)} in, {_label(m, out)} out')
+    m.sidx_structural()   # issue #34: inn takes out's team, out moves or is released
+    return f'{_label(m, inn)} took the roster row; {how}.'
+
+
+def _bump_in(m, x, tri, g, real):
+    """`tri` has no spare player of that position: the weakest dressed player of the group goes down to the team's AHL affiliate (parent = the NHL club),
+    a spare AHL player of that affiliate goes to x's old team and x takes the bumped player's roster row and line spot.
+    If x came from an NHL team, that team's best real player of the group who is parked in the AHL moves up into the row x left.
+    Any failure restores the roster exactly as it was."""
+    from ahl_apply import Ahl
+    from .sync_ops import _ahl
+    d = m.d; A = _ahl(m); T1 = sync.TRI_TEAM0[tri] + 1; C = d.player_get(x, 'dXSB'); xs = m.summary(x); kind = {'F': 'forward', 'D': 'defenceman', 'G': 'goalie'}[g]
+    pl = [p for p in lines_state(m, tri)['players'] if p['group'] == g and p['id'] != x]
+    if not pl: raise ValueError('%s has no %s on its NHL roster to make room' % (tri, kind))
+    pool = [p for p in pl if p['dressed']] or pl
+    y = min(pool, key=lambda p: (p.get('ovr') or 0) + (0 if _same_kind(p['pos'], xs['pos']) else 5))['id']
+    t0 = next((t for t, p in A.parent.items() if p == T1), None)
+    if t0 is None: raise ValueError('%s has no farm team in the game' % tri)
+    occ = A.occupants(t0); protected = set(A.nhl) | set(Ahl.realset) | set(real)
+    zs = [v for v in occ if v not in protected and G_(m.summary(v)['pos']) == g]
+    if not zs: raise ValueError("%s's farm team (%s) has no spare %s to take %s's place - release or move one of its %ss first" % (tri, A.sy.tname.get(t0), kind, _label(m, y), kind))
+    z = min(zs, key=lambda v: (d.player_get(v, 'dbBW') != 0, m.summary(v).get('ovr', 0)))
+    snap = bytes(d.db); edited = set(m.edited); nlog = len(m.log); up = None
+    try:
+        if _has_row(m, x):
+            trade(m, x, y); trade(m, y, z)
+            if 1 <= C <= 32:
+                ctri = sync.TEAM_NAME.get(C - 1)
+                ws = [p for p in range(d.P.n) if m.names[p][1] and d.player_get(p, 'dXSB') > 32 and d.player_get(p, 'dbBW') == C and real.get(p) == ctri
+                      and G_(m.summary(p)['pos']) == g and _has_row(m, p)]
+                if ws:
+                    up = max(ws, key=lambda p: m.summary(p).get('ovr', 0)); trade(m, z, up)
+        else:
+            replace(m, y, x); replace(m, z, y)
+    except Exception:
+        d.db[:] = snap; m.edited.clear(); m.edited.update(edited); del m.log[nlog:]; d._maps = None; d.__dict__.pop('_next_oaz', None); raise
+    ahl = A.sy.tname.get(t0)
+    return '%s sent down to the farm team (%s) to make room%s' % (_label(m, y), ahl, ('; %s moved up on %s' % (_label(m, up), sync.TEAM_NAME.get(C - 1))) if up is not None else '')
+
+
+# ---------------------------------------------------------------------------
+# issue #13 (plan item 13): a generalised move between any two teams of any
+# league, including free agents (team number 0). The mechanics reuse the
+# NHL/AHL building blocks (lineup.swap_rows / remap_in / claim_empty_row);
+# what is generalised is who may move where:
+#   - the owner club (dbBW) stays consistent with the target team's affiliate
+#     system: an NHL team owns itself, a farm team is owned by the NHL club
+#     most of its players list (the ahl_apply.Ahl majority rule), a team
+#     with no NHL owner (e.g. SHL) has owner 0 (none);
+#   - line slots on the old team are freed or re-dealt to whoever takes the
+#     row (a swap trades the whole slot bundles);
+#   - roster rows are allocated the way release() does: a displaced player
+#     goes to the mover's old team, or a spare free agent takes the row the
+#     mover left behind (claim_empty_row alone would leave the mover holding
+#     two rows).
+
+_GROUP_NOUN = {'F': 'forward', 'D': 'defenceman', 'G': 'goalie'}
+
+def _owner_of(m, number):
+    """The NHL owner club (a 1..32 number, or 0 = none) of team `number`
+    (1-based dXSB): an NHL team owns itself; any other team is owned by the
+    NHL club listed as dbBW by the most of its named players (the majority
+    rule of ahl_apply.Ahl.parent), or nobody (0) when none of its players
+    has an NHL owner."""
+    if 1 <= number <= 32:
+        return number
+    d = m.d
+    c = collections.Counter(d.player_get(i, 'dbBW') for i in range(d.P.n)
+                            if d.player_get(i, 'dXSB') == number and m.names[i][1])
+    return next((k for k, _ in c.most_common() if 1 <= k <= 32), 0)
+
+def _target_name(m, number):
+    """Display name of a move target: the free agents, the NHL club name, or
+    the kOtt club name of any other team number."""
+    if number == 0:
+        return 'the free agents'
+    if 1 <= number <= 32:
+        return sync.TEAM_NAME.get(number - 1, 'team %d' % number)
+    return m.club_name(number) or 'team %d' % number
+
+def _row_blocks(m, i):
+    """The team0 blocks of every roster row (toWX > 0) bound to player i. The
+    rows and the record can disagree on a broken save; the move guard compares
+    them before touching anything."""
+    d = m.d
+    w2k, k2rows = d.maps()
+    out = set()
+    for k in w2k.get(d.player_get(i, 'wBIz'), ()):
+        for r in k2rows.get(k, ()):
+            if d.get(d.E, d.ef, r, 'toWX') > 0:
+                out.add(d.get(d.E, d.ef, r, 'dXSB'))
+    return out
+
+def _intl_block(t0):
+    """True when team0 is a national / All-Star / tournament team rather than a
+    pro-league club: the game's international players (1,905 of them) hold a
+    roster row on their national team (teams 305-378), All-Star division team
+    (teams 33-36) or tournament / alumni team (team 600+) at the same time as
+    the row on their club team. Those rows are normal, not a roster problem,
+    so the move guard ignores them (fix-transfers-multi-team-rows)."""
+    return 32 <= t0 <= 35 or t0 >= 304
+
+def _candidates_on(m, target, g, mover, keep=()):
+    """Same-group players with a roster row on team `target` (1-based number),
+    in the order a move would displace them: undressed before dressed, then
+    overall closest to the mover (ties by player id). `keep` (issue #19): the
+    ids that may never be displaced - the sync source lists them on the
+    target team, so a move into that team cannot take their rows."""
+    d = m.d; t0 = target - 1
+    tm = lineup.Team(m, t0)
+    ovr = m.summary(mover).get('ovr', 60)
+    out = []
+    for i in range(d.P.n):
+        if i == mover or i in keep or not m.names[i][1] or d.player_get(i, 'dXSB') != target:
+            continue
+        if G_(m.summary(i)['pos']) != g:
+            continue
+        r = tm.row_of(i, t0)
+        if r is None:
+            continue
+        out.append((i, r))
+    out.sort(key=lambda ir: (tm.g(ir[1], tm.on), abs(m.summary(ir[0]).get('ovr', 0) - ovr), ir[0]))
+    return out
+
+def _first_empty_row(m, target, g):
+    """The best empty roster row (its ZBac key bound to nobody) on team
+    `target`: one whose row class QgFs matches the position group before one
+    whose does not, then one holding no line slots before one that does."""
+    d = m.d; t0 = target - 1; L = d.L
+    tm = lineup.Team(m, t0)
+    z = {d.get(L, d.lf, zi, 'vfEq'): zi for zi in range(L.rec_cnt)}
+    best = None
+    for r in range(d.E.n):
+        if d.get(d.E, d.ef, r, 'dXSB') != t0 or d.get(d.E, d.ef, r, 'toWX') <= 0:
+            continue
+        k = d.get(d.E, d.ef, r, 'XSWT')
+        if not k or k not in z or d.get(L, d.lf, z[k], 'ykFq') != 0:
+            continue
+        try:
+            q = d.get(d.E, d.ef, r, 'QgFs')
+            cls = 0 if (5 <= q <= 10) == (g == 'F') else 1
+        except KeyError:
+            cls = 0   # no QgFs column in this layout (the synthetic fixture): no class info
+        key = (cls, len(tm.flags(r)), r)
+        if best is None or key < best:
+            best = key
+    return best[2] if best else None
+
+def _occupied_rows(d):
+    """{eGlu row: player wBIz} for every in-use row (toWX > 0) with a bound player."""
+    L = d.L
+    z = {d.get(L, d.lf, zi, 'vfEq'): zi for zi in range(L.rec_cnt)}
+    occ = {}
+    for r in range(d.E.n):
+        if d.get(d.E, d.ef, r, 'toWX') <= 0:
+            continue
+        k = d.get(d.E, d.ef, r, 'XSWT')
+        if not k or k not in z:
+            continue
+        w = d.get(L, d.lf, z[k], 'ykFq')
+        if w:
+            occ[r] = w
+    return occ
+
+def _check_move(m, touched, target, old_t, before):
+    """Post-move self-check (issue #13 acceptance): a row that was occupied is
+    still occupied (no orphaned row), no player holds roster rows on two
+    different teams, and the moved players' records match their rows. Only
+    the teams involved in the move are inspected, so pre-existing problems
+    elsewhere in a broken save do not fail the move. Raises AssertionError
+    on violation - the journal entry stays, so Undo restores the bytes."""
+    d = m.d
+    after = _occupied_rows(d)
+    aff = set()
+    if target > 0:
+        aff.add(target - 1)
+    if old_t > 0:
+        aff.add(old_t - 1)
+    probs = []
+    for r in before:
+        if d.get(d.E, d.ef, r, 'dXSB') not in aff:
+            continue
+        if r not in after:
+            probs.append('row %d was left empty' % r)
+    p2w = {i: d.player_get(i, 'wBIz') for i in range(d.P.n)}
+    w2p = {w: i for i, w in p2w.items() if w}
+    blocks = collections.defaultdict(set)
+    for r, w in after.items():
+        t0 = d.get(d.E, d.ef, r, 'dXSB')
+        if t0 not in aff:
+            continue
+        i = w2p.get(w)
+        if i is None:
+            probs.append('row %d is bound to a player id that is not in this roster' % r)
+            continue
+        blocks[i].add(t0)
+    for i in touched:
+        t = d.player_get(i, 'dXSB')
+        bs = blocks.get(i, set())
+        if len(bs) > 1:
+            probs.append('%s holds roster rows on %d teams' % (_label(m, i), len(bs)))
+        if t == 0 and bs:
+            probs.append('%s is a free agent but still holds roster rows on %s' % (_label(m, i), ', '.join(str(b + 1) for b in sorted(bs))))
+        elif t > 0 and (not bs or t - 1 not in bs):
+            probs.append('%s is recorded on team %d but his rows are on %s' % (_label(m, i), t, ', '.join(str(b + 1) for b in sorted(bs)) or 'nowhere'))
+    if probs:
+        raise AssertionError('the move left the roster inconsistent: ' + '; '.join(probs))
+
+def plan_move(m, pid, target, keep=()):
+    """What move_to() would do, without doing it (issue #13 preview): a dict
+    with target, target_name, action (none / release / drop / remap / swap /
+    claim), victim (the displaced player), fa (the spare free agent who takes
+    a left-behind row), ok and a human message. `keep` (issue #19) is passed
+    through so the preview and the move agree on who may not be displaced.
+    Never raises (a crash is reported as a failed plan)."""
+    plan = {'target': target, 'target_name': '', 'action': None, 'victim': None,
+            'fa': None, 'ok': False, 'message': ''}
+    try:
+        _plan_move(m, pid, target, plan, keep)
+    except Exception as e:
+        plan['message'] = 'could not plan this move: %s' % e
+    return plan
+
+def _ok(plan, action, message, **kw):
+    plan.update(action=action, ok=True, message=message, **kw)
+
+def _plan_move(m, pid, target, plan, keep=()):
+    d = m.d
+    if not 0 <= pid < d.P.n:
+        plan['message'] = 'player %d is not in this roster' % pid
+        return
+    plan['target_name'] = _target_name(m, target)
+    if target != 0:
+        lg = leagues.league_of(target)
+        if lg is None or lg.key == 'unknown':
+            plan['message'] = 'team number %d belongs to no league in the game' % target
+            return
+        if not lg.playable:
+            plan['message'] = 'team %d (%s) is not playable in the game, so a player cannot be moved there' % (target, lg.name)
+            return
+    i, t = pid, d.player_get(pid, 'dXSB')
+    g = G_(m.summary(i)['pos'])
+    ovr = m.summary(i).get('ovr', 60)
+    blocks = _row_blocks(m, i)
+    # the record and the rows must agree before a move is defined. A player
+    # may hold extra rows on national / All-Star / tournament teams at the
+    # same time as his club row (the game's 1,905 international players), so
+    # only rows on pro-league teams are checked: exactly one, on the recorded
+    # team (fix-transfers-multi-team-rows). A free agent holds no pro row at
+    # all; his international rows, if any, stay put.
+    pro = [b for b in sorted(blocks) if not _intl_block(b)]
+    if t == 0:
+        if pro:
+            plan['message'] = '%s is a free agent but still holds a roster row on %s: fix the roster problems first' % (
+                _label(m, i), ', '.join(str(b + 1) for b in pro))
+            return
+    elif t - 1 not in blocks:
+        plan['message'] = '%s is recorded on %s but holds roster rows on %s: fix the roster problems first' % (
+            _label(m, i), _target_name(m, t),
+            ', '.join(str(b + 1) for b in sorted(blocks)) if blocks else 'nowhere')
+        return
+    else:
+        extra = [b for b in pro if b != t - 1]
+        if extra:
+            plan['message'] = '%s is recorded on %s but also holds a roster row on %s: fix the roster problems first' % (
+                _label(m, i), _target_name(m, t), ', '.join(str(b + 1) for b in extra))
+            return
+    has_row = t > 0
+    if target == 0:                                 # to the free agents
+        if t == 0:
+            _ok(plan, 'none', '%s is already a free agent.' % _label(m, i)); return
+        if not has_row:
+            _ok(plan, 'drop', '%s is on %s without a roster row; moving him to the free agents just clears the team.' % (_label(m, i), _target_name(m, t)))
+            return
+        spares = _spare_fas(m, g, ovr)
+        if not spares:
+            plan['message'] = "no spare free agent of that position is available to take %s's roster row, so he cannot be released" % _label(m, i)
+            return
+        x = spares[0]
+        _ok(plan, 'release', '%s is released; %s (a spare free agent) takes his roster row.' % (_label(m, i), _label(m, x)), fa=x)
+        return
+    if target == t:
+        _ok(plan, 'none', '%s is already on %s%s.' % (_label(m, i), plan['target_name'],
+            '' if has_row else ' but without a roster row, so he cannot be dressed there'))
+        return
+    candidates = _candidates_on(m, target, g, i, keep)
+    if not has_row:                                 # free agent / on a team without a row
+        if candidates:
+            v = candidates[0][0]
+            _ok(plan, 'remap', '%s joins %s, taking the roster row of %s (who is released).' % (_label(m, i), plan['target_name'], _label(m, v)), victim=v)
+        else:
+            row = _first_empty_row(m, target, g)
+            if row is not None:
+                _ok(plan, 'claim', '%s joins %s on an empty roster row.' % (_label(m, i), plan['target_name']))
+            else:
+                plan['message'] = 'no room on %s: no %s with a roster row there and no empty roster row' % (plan['target_name'], _GROUP_NOUN[g])
+        return
+    # the mover has a row on his team t. swap_rows only exchanges the two
+    # rows' occupants (the XSWT keys) - each row keeps its team and its line
+    # slots, so a swap can never break a slot column and no pre-check is
+    # needed (issue #13). The displaced player is the first candidate:
+    # undressed before dressed, then overall closest, then lowest id.
+    if candidates:
+        v = candidates[0][0]
+        _ok(plan, 'swap',
+            '%s moves to %s, taking the roster row of %s, who takes %s\'s old row on %s.' % (
+                _label(m, i), plan['target_name'], _label(m, v), _label(m, i), _target_name(m, t)),
+            victim=v)
+        return
+    row = _first_empty_row(m, target, g)
+    if row is not None:
+        spares = _spare_fas(m, g, ovr)
+        if spares:
+            x = spares[0]
+            _ok(plan, 'claim',
+                '%s moves to %s on an empty roster row; %s (a spare free agent) takes his old row on %s.' % (
+                    _label(m, i), plan['target_name'], _label(m, x), _target_name(m, t)),
+                fa=x)
+            return
+        plan['message'] = 'no room on %s: an empty roster row is there, but no spare %s is available to take %s\'s old row on %s' % (
+            plan['target_name'], _GROUP_NOUN[g], _label(m, i), _target_name(m, t))
+        return
+    plan['message'] = 'no room on %s: no %s with a roster row there and no empty roster row' % (plan['target_name'], _GROUP_NOUN[g])
+
+def move_to(m, pid, target, keep=()):
+    """Move `pid` to team `target` (0 = the free agents; any league) - the
+    apply half of plan_move(). The caller (the server's jop) opens the
+    journal entry; one Undo takes the whole move back. The end self-check
+    re-reads the rows and raises if the move left the roster inconsistent
+    (issue #13 acceptance: no orphaned rows, no player on two teams).
+    `keep` (issue #19): ids on the target team that may not be displaced."""
+    d = m.d
+    plan = plan_move(m, pid, target, keep)
+    if not plan['ok']:
+        raise ValueError(plan['message'])
+    if plan['action'] == 'none':
+        return plan['message']
+    i, t = pid, d.player_get(pid, 'dXSB')
+    if plan['action'] == 'release':
+        from .players import release   # local: players -> sync_ops -> transfers is an import cycle at module level
+        return release(m, i)
+    if plan['action'] == 'drop':
+        d.player_put(i, 'dXSB', 0); d.player_put(i, 'dbBW', 0)
+        _mark(m, [i], 'Move', '%s -> the free agents' % _label(m, i))
+        m.sidx_structural()   # issue #34: i left his team
+        return plan['message']
+    before = _occupied_rows(d)
+    if plan['action'] == 'swap':
+        v = plan['victim']
+        lineup.swap_rows(lineup.Team(m, t - 1), i, v)
+        d.player_put(i, 'dbBW', _owner_of(m, target))
+        d.player_put(v, 'dbBW', _owner_of(m, t))
+        _mark(m, [i, v], 'Move', '%s -> %s, %s -> %s' % (_label(m, i), plan['target_name'], _label(m, v), _target_name(m, t)))
+        touched = [i, v]
+    elif plan['action'] == 'remap':
+        v = plan['victim']
+        lineup.remap_in(lineup.Team(m, target - 1), i, v, parent=_owner_of(m, target))
+        _mark(m, [i, v], 'Move', '%s -> %s, %s released' % (_label(m, i), plan['target_name'], _label(m, v)))
+        touched = [i, v]
+    else:  # claim: the mover takes an empty row; a spare free agent takes the row the mover leaves behind
+        row = _first_empty_row(m, target, G_(m.summary(i)['pos']))
+        lineup.claim_empty_row(lineup.Team(m, target - 1), i, row)
+        d.player_put(i, 'dbBW', _owner_of(m, target))
+        x = plan['fa']
+        if x is not None:
+            tmA = lineup.Team(m, t - 1)
+            rA = tmA.row_of(i, t - 1)   # still bound to i until the spare takes it
+            lineup.claim_empty_row(tmA, x, rA)
+            d.player_put(x, 'dbBW', _owner_of(m, t))
+            _mark(m, [i, x], 'Move', '%s -> %s, %s takes his old row on %s' % (_label(m, i), plan['target_name'], _label(m, x), _target_name(m, t)))
+            touched = [i, x]
+        else:
+            _mark(m, [i], 'Move', '%s -> %s' % (_label(m, i), plan['target_name']))
+            touched = [i]
+    m.sidx_structural()   # issue #34: every touched player changed team/league/club
+    _check_move(m, touched, target, t, before)
+    return plan['message']
+
+def move_preview(m, pid, target):
+    """Route wrapper: plan_move() (no writes, no journal entry)."""
+    return plan_move(m, pid, target)

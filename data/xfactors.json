@@ -1,0 +1,198 @@
+[
+ {
+  "code": 1,
+  "name": "Wheels",
+  "applies_to": "skater",
+  "description": "Gets extra speed and acceleration once already skating flat out.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 2,
+  "name": "Elite Edges",
+  "applies_to": "skater",
+  "description": "Turns tighter and changes direction faster thanks to better acceleration and agility.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 3,
+  "name": "Second Wind",
+  "applies_to": "skater",
+  "description": "Energy refills at once when the player runs dry; it must recover fully before it can happen again.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 4,
+  "name": "Rocket",
+  "applies_to": "skater",
+  "description": "Harder, more accurate slap shots that leave big rebounds and can rattle the goalie when they go high.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 5,
+  "name": "Quick Release",
+  "applies_to": "skater",
+  "description": "Wrist and snap shots leave the stick faster and catch the goalie less ready.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 6,
+  "name": "One T",
+  "applies_to": "skater",
+  "description": "Stronger, more accurate one-timers; the player can also be picked as an extra skill one-timer target.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 7,
+  "name": "Pressure+",
+  "applies_to": "skater",
+  "description": "Every shot the goalie has to save builds extra momentum for the team.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 8,
+  "name": "Backhand Beauty",
+  "applies_to": "skater",
+  "description": "Backhand shots get more power and accuracy, and backhand passes work as well as forehand ones.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 9,
+  "name": "Send It",
+  "applies_to": "skater",
+  "description": "A teammate who takes this player's pass gets a short burst of acceleration; saucer passes can happen automatically.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 10,
+  "name": "Tape To Tape",
+  "applies_to": "skater",
+  "description": "Passes, saucer passes included, are harder and more accurate; saucer passes can happen automatically.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 12,
+  "name": "Ankle Breaker",
+  "applies_to": "skater",
+  "description": "Beating a defender with a deke gives a short speed burst and can make opponents panic.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 13,
+  "name": "Big Rig",
+  "applies_to": "skater",
+  "description": "Stronger and steadier when shielding the puck and driving the net, with better one-handed shots.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 14,
+  "name": "Unstoppable",
+  "applies_to": "skater",
+  "description": "Wins more physical battles: hits back harder and keeps balance and strength when pushed.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 16,
+  "name": "Big Tipper",
+  "applies_to": "skater",
+  "description": "Better at tipping shots in front of the net, from further out, while screening the goalie.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 17,
+  "name": "Quick Draw",
+  "applies_to": "skater",
+  "description": "Wins faceoffs faster and stronger, and allows one-timers straight off the draw.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 18,
+  "name": "Born Leader",
+  "applies_to": "skater",
+  "description": "Blocks, hits and shots on net lift team energy, and taking a fight refills the whole team.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 19,
+  "name": "Truculence",
+  "applies_to": "skater",
+  "description": "Shoulder checks hit harder, drain energy and slow the victim for a while; a clean hit can knock the stick loose.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 20,
+  "name": "Spark Plug",
+  "applies_to": "skater",
+  "description": "Each hit builds pressure for the team and gives the hitter a short burst of speed.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 22,
+  "name": "Hipster",
+  "applies_to": "skater",
+  "description": "Hip checks hit harder, drain energy and slow the victim for a while; a clean hip check can knock the stick loose.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 23,
+  "name": "Stick 'Em Up",
+  "applies_to": "skater",
+  "description": "More accurate poke checks and a quicker defensive stick.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 24,
+  "name": "Quick Pick",
+  "applies_to": "skater",
+  "description": "Reads and closes passing lanes with stick or body, with longer reach for picking off passes.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 25,
+  "name": "No Contest",
+  "applies_to": "skater",
+  "description": "Extra stick and arm strength to win puck battles and skate away quickly with the puck.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 26,
+  "name": "Warrior",
+  "applies_to": "skater",
+  "description": "Loses less energy to hits and blocked shots, blocks shots better, keeps the stick and shrugs off minor injuries.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 27,
+  "name": "Post To Post",
+  "applies_to": "goalie",
+  "description": "Faster, more accurate post-to-post slides, with more windmill saves against one-timers.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 28,
+  "name": "Sponge",
+  "applies_to": "goalie",
+  "description": "Smothers more shots, gives up fewer rebounds and covers loose pucks quicker; high shots bother the goalie less.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 29,
+  "name": "Dialed In",
+  "applies_to": "goalie",
+  "description": "Each save in a row makes the goalie a little sharper; a goal against resets the bonus.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 30,
+  "name": "Show Stopper",
+  "applies_to": "goalie",
+  "description": "Better on reflex and back-to-back saves, and reads screens and deflections better.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ },
+ {
+  "code": 31,
+  "name": "Recharge",
+  "applies_to": "goalie",
+  "description": "Uses less energy making saves, and big saves give the whole team an energy boost.",
+  "source_note": "Name from in-game player cards; description is our own summary of the in-game effect (docs/xfactors-nhl27.md)."
+ }
+]

@@ -1,0 +1,325 @@
+"""Sync team lines from Daily Faceoff (dailyfaceoff.com line combinations) into the open roster.
+
+Synced: even-strength forward lines, defence pairs, goalies, power play 1 and 2, penalty kill 1 and 2. The other lineups (4-man
+power play, penalty kill 3, 3-man penalty kill, 4 on 4, 3 on 3, extra attacker, shootout) keep their current players.
+Players Daily Faceoff lists as injured (injured reserve / out) are NOT dressed: the game has no injuries, so they are scratched
+and the slot goes to the best healthy player. Day-to-day players stay in the lines.
+
+fetch_all() downloads the 32 team pages (public pages, robots.txt allows them; fetched once per click, cached for a while);
+plan_all(m, data) works out, per team, who goes where in the open roster without changing anything.
+Issue #17: the module moved to tool/sources/dailyfaceoff.py (the Daily Faceoff Source plugin; the class is at the bottom of this file).
+"""
+import itertools, json, os, re, time, unicodedata, urllib.request
+import concurrent.futures as cf
+import lineup, sync
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CACHE = os.path.join(HERE, '..', '..', 'data', 'dfo_cache.json')   # issue #17: this file moved one level deeper
+URL = 'https://www.dailyfaceoff.com/teams/%s/line-combinations'
+UA = 'Mozilla/5.0 (NHL 24 roster editor; personal use)'
+ALIAS = {'MON': 'MTL', 'NAS': 'NSH', 'NJ': 'NJD', 'LA': 'LAK', 'SJ': 'SJS', 'TB': 'TBL', 'VEG': 'VGK', 'WAS': 'WSH', 'CLB': 'CBJ', 'WIN': 'WPG', 'UTAH': 'UTA', 'ARI': 'UTA'}
+OUT = ('ir', 'out', 'ltir', 'suspended')               # injury statuses that get a player scratched
+PP_SLOTS = ('C', 'LD', 'LW', 'RW', 'RD')               # slot positions in the game's order (see lineup.MODE)
+PK_SLOTS = ('C', 'LW', 'LD', 'RD')
+
+
+def norm(s):
+    s = unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]', '', s)
+
+
+# ---------------------------------------------------------------- download
+def _page(slug, timeout=20):
+    req = urllib.request.Request(URL % slug, headers={'User-Agent': UA})
+    h = urllib.request.urlopen(req, timeout=timeout).read().decode('utf8', 'replace')
+    mt = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', h, re.S)
+    if not mt: raise ValueError('Daily Faceoff page layout changed (no data block) for ' + slug)
+    return json.loads(mt.group(1))['props']['pageProps']
+
+
+def _team(pp):
+    c = pp['combinations']
+    pl = [{'name': p['name'], 'pos': p.get('positionIdentifier', ''), 'group': p.get('groupIdentifier', ''), 'inj': (p.get('injuryStatus') or '').lower()} for p in c.get('players', [])]
+    return {'abbr': c.get('teamAbbreviation', ''), 'name': c.get('teamName', ''), 'updated': c.get('updatedAt', ''), 'players': pl}
+
+
+def fetch_all(refresh=True, max_age=6 * 3600):
+    """-> (data {tri: team}, info {source, as_of, warning?}). Falls back to the saved copy when the download fails."""
+    cached = None
+    try: cached = json.load(open(CACHE, encoding='utf8'))
+    except Exception: pass
+    if not refresh and cached: return cached['teams'], {'source': 'saved', 'as_of': time.strftime('%Y-%m-%d %H:%M', time.localtime(cached['fetched']))}
+    if cached and refresh and time.time() - cached['fetched'] < 300:
+        return cached['teams'], {'source': 'saved', 'as_of': time.strftime('%Y-%m-%d %H:%M', time.localtime(cached['fetched'])), 'note': 'downloaded less than 5 minutes ago'}
+    try:
+        first = _page('montreal-canadiens')
+        slugs = [(t['shortName'], t['slug']) for t in first['sortedTeams']]
+        data = {}
+        def one(a):
+            tri = ALIAS.get(a[0], a[0])
+            return tri, _team(first if a[1] == 'montreal-canadiens' else _page(a[1]))
+        with cf.ThreadPoolExecutor(4) as ex:
+            for tri, t in ex.map(one, slugs): data[tri] = t
+        bad = [t for t in sync.TRI_TEAM0 if t not in data]
+        if bad: raise ValueError('no data for ' + ', '.join(bad))
+        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+        json.dump({'fetched': time.time(), 'teams': data}, open(CACHE, 'w', encoding='utf8'))
+        return data, {'source': 'live', 'as_of': time.strftime('%Y-%m-%d %H:%M')}
+    except Exception as e:
+        if cached: return cached['teams'], {'source': 'saved', 'as_of': time.strftime('%Y-%m-%d %H:%M', time.localtime(cached['fetched'])), 'warning': 'Could not download from Daily Faceoff (%s).' % e}
+        raise ValueError('Could not download from Daily Faceoff and there is no saved copy: %s' % e)
+
+
+# ---------------------------------------------------------------- planning
+def _cost(natpos, slot):
+    if natpos == slot: return 0
+    if slot in ('LW', 'RW') and natpos in ('LW', 'RW', 'C'): return 1
+    if slot == 'C' and natpos in ('LW', 'RW'): return 1
+    if slot in ('LD', 'RD') and natpos in ('LD', 'RD'): return 1
+    return 3
+
+
+def _arrange(ids, slots, info):
+    """Order `ids` over the unit's slots so natural positions fit best (e.g. the centre on the 'C' slot, defencemen on D slots)."""
+    best = None
+    for perm in itertools.permutations(range(len(ids))):
+        c = sum(_cost(info[ids[p]]['pos'], s) for p, s in zip(perm, slots))
+        if best is None or c < best[0]: best = (c, perm)
+    return [ids[p] for p in best[1]]
+
+
+class Planner:
+    def __init__(self, m):
+        self.m = m; self.cache = {}
+
+    def pool(self, tri):
+        m = self.m; tm = lineup.Team(m, tri); out = {}
+        for i in range(m.d.P.n):
+            if m.d.player_get(i, 'dXSB') == tm.t + 1 and tm.row_of(i) is not None:
+                s = m.summary(i); f, l = m.names[i]
+                out[i] = {'id': i, 'first': f, 'last': l, 'pos': s['pos'], 'ovr': s.get('ovr', 0), 'grp': lineup.group(s['pos']), 'full': norm(f + l), 'ln': norm(l)}
+        return out
+
+    def match(self, name, pool):
+        li = links.linked_player_id(self.m, 'dailyfaceoff', name)   # user's search-and-link choice wins (issue #20)
+        if li is not None and li in pool:
+            return li
+        n = norm(name)
+        hit = [p for p in pool.values() if p['full'] == n]
+        if len(hit) == 1: return hit[0]['id']
+        parts = name.split()
+        for k in range(1, len(parts)):                                  # every split of first / last name
+            last = norm(' '.join(parts[k:])); first = norm(' '.join(parts[:k]))
+            c = [p for p in pool.values() if p['ln'] == last]
+            c2 = [p for p in c if norm(p['first'])[:3] == first[:3] or (norm(p['first']) and first and norm(p['first'])[0] == first[0] and (len(norm(p['first'])) <= 2 or len(first) <= 2))]
+            if len(c2) == 1: return c2[0]['id']
+            if not c2 and len(c) == 1 and k == len(parts) - 1: return c[0]['id']      # Tommy / Thomas style nickname, the only player of that last name
+        return None
+
+    def plan(self, tri, t):
+        m = self.m; nm = lambda i: '%s %s' % m.names[i]
+        tm = lineup.Team(m, tri)
+        if lineup.read_all(m, tri) is None:
+            return {'tri': tri, 'name': t['name'], 'status': 'skip', 'reason': "this roster's slot columns for the team are not readable"}
+        pool = self.pool(tri); info = pool
+        pl = t['players']
+        injured_names = {p['name'] for p in pl if (p['group'] == 'ir' and p['inj'] != 'dtd') or p['inj'] in OUT}
+        injured_ids = set(); missing = []; notes = {'injured': [], 'missing': [], 'filled': [], 'kept_injured': [], 'dropped': []}
+        for n in sorted(injured_names):
+            i = self.match(n, pool)
+            if i is not None: injured_ids.add(i); notes['injured'].append(nm(i))
+        used = set()
+
+        def pick(name, grp):
+            if not name: return None
+            i = self.match(name, pool)
+            if i is None: notes['missing'].append(name + ' (not on this team in your roster)'); return None
+            if i in injured_ids: return None                           # injured: scratched, slot gets filled
+            if pool[i]['grp'] != grp: notes['missing'].append(name + ' (position group differs in your game)'); return None
+            if i in used: return None
+            used.add(i); return i
+
+        def fill(grp, slotpos, label):
+            c = [p for p in pool.values() if p['grp'] == grp and p['id'] not in used and p['id'] not in injured_ids]
+            kept = False
+            if not c:                                                    # nobody healthy left on this team in your roster: keep an injured player
+                c = [p for p in pool.values() if p['grp'] == grp and p['id'] not in used]; kept = True
+            if not c: return None
+            c.sort(key=lambda p: (_cost(p['pos'], slotpos), -p['ovr']))
+            i = c[0]['id']; used.add(i)
+            if kept: notes['kept_injured'].append('%s: %s (injured, but your roster has nobody else for this slot)' % (label, nm(i)))
+            else: notes['filled'].append('%s: %s' % (label, nm(i)))
+            return i
+
+        def slot(g, pos):
+            for p in pl:
+                if p['group'] == g and p['pos'] == pos: return p['name']
+            return None
+
+        F = []
+        for ln in range(1, 5):
+            for pos in ('lw', 'c', 'rw'):
+                F.append(pick(slot('f%d' % ln, pos), 'F'))
+        D = []
+        for ln in range(1, 4):
+            for pos in ('ld', 'rd'):
+                D.append(pick(slot('d%d' % ln, pos), 'D'))
+        G = [pick(slot('g', 'g1'), 'G'), pick(slot('g', 'g2'), 'G')]
+        for k in range(12):
+            if F[k] is None: F[k] = fill('F', ('LW', 'C', 'RW')[k % 3], 'forward line %d %s' % (k // 3 + 1, ('LW', 'C', 'RW')[k % 3]))
+        for k in range(6):
+            if D[k] is None: D[k] = fill('D', ('LD', 'RD')[k % 2], 'defence pair %d %s' % (k // 2 + 1, ('LD', 'RD')[k % 2]))
+        for k in range(2):
+            if G[k] is None: G[k] = fill('G', 'G', 'goalie %d' % (k + 1))
+        if None in F + D + G or len(set(F + D + G)) != 20:
+            return {'tri': tri, 'name': t['name'], 'status': 'skip', 'reason': 'not enough players on the team in your roster to fill 12 forwards, 6 defencemen and 2 goalies'}
+        dressed = set(F + D + G)
+
+        def unit(group, slots, label, avoid=()):
+            names = [p['name'] for p in sorted((p for p in pl if p['group'] == group), key=lambda p: p['pos'])]
+            ids = []
+            for n in names:
+                i = self.match(n, pool)
+                if i is not None and i in dressed and i not in ids: ids.append(i)
+            want = len(slots)
+            cand = sorted([i for i in dressed if i not in ids and pool[i]['grp'] != 'G'], key=lambda i: (i in avoid, -pool[i]['ovr']))   # top up, best first, avoiding the first unit's players
+            while len(ids) < want and cand:
+                i = cand.pop(0); ids.append(i); notes['filled'].append('%s: %s' % (label, nm(i)))
+            return _arrange(ids[:want], slots, info) if len(ids) >= want else None
+
+        special = {}
+        for key, group, slots, label in (('PP1', 'pp1', PP_SLOTS, 'power play 1'), ('PP2', 'pp2', PP_SLOTS, 'power play 2'),
+                                         ('PK1', 'pk1', PK_SLOTS, 'penalty kill 1'), ('PK2', 'pk2', PK_SLOTS, 'penalty kill 2')):
+            avoid = set(special.get({'PP2': 'PP1', 'PK2': 'PK1'}.get(key, ''), []))
+            u = unit(group, slots, label, avoid)
+            if u: special[key] = u
+        cur = lineup.read_all(m, tri)
+        # players who dress in your roster now but are not in the new lineup and are not injured: the site simply does not list them
+        was = set(cur['EVF'] + cur['EVD'] + cur['G'])
+        notes['dropped'] = sorted('%s (%s %d)' % (nm(i), pool[i]['pos'], pool[i]['ovr']) for i in was - dressed if i not in injured_ids and i in pool)
+        changed = sum(a != b for a, b in zip(F, cur['EVF'])) + sum(a != b for a, b in zip(D, cur['EVD'])) + sum(a != b for a, b in zip(G, cur['G'])) + \
+                  sum(a != b for k, v in special.items() for a, b in zip(v, cur[k]))
+        show = lambda ids: [('%s (%s %d)' % (nm(i), pool[i]['pos'], pool[i]['ovr'])) for i in ids]
+        lines = {'Forwards': [show(F[3 * k:3 * k + 3]) for k in range(4)], 'Defence': [show(D[2 * k:2 * k + 2]) for k in range(3)], 'Goalies': [show(G)]}
+        for key, label in (('PP1', 'Power play 1'), ('PP2', 'Power play 2'), ('PK1', 'Penalty kill 1'), ('PK2', 'Penalty kill 2')):
+            if key in special: lines[label] = [show(special[key])]
+        return {'tri': tri, 'name': t['name'], 'status': 'ok', 'updated': t['updated'], 'changed': changed, 'notes': notes, 'lines': lines,
+                'F': F, 'D': D, 'G': G, 'special': special}
+
+
+def plan_all(m, data):
+    pl = Planner(m); out = {}
+    for tri in sync.TRI_TEAM0:
+        if tri in data:
+            try: out[tri] = pl.plan(tri, data[tri])
+            except Exception as e: out[tri] = {'tri': tri, 'name': data[tri].get('name', tri), 'status': 'skip', 'reason': 'error: %s' % e}
+        else: out[tri] = {'tri': tri, 'name': tri, 'status': 'skip', 'reason': 'no Daily Faceoff data'}
+    return out
+
+
+# ----------------------------------------------------------------- source plugin
+# issue #17: this file moved from tool/dfosync.py. The fetch/plan machinery above
+# is unchanged, and the GUI (ops.dfo_preview / dfo_apply) keeps calling
+# fetch_all / plan_all directly. The class below wraps the same machinery in the
+# common Source interface so the Sync page (#20) can serve every league alike.
+from . import base, links
+
+
+class DailyFaceoffSource(base.Source):
+    """Daily Faceoff line combinations, all 32 NHL teams: rosters, lines, injuries.
+
+    needs_network: the pages are downloaded once per refresh (public pages,
+    robots.txt allows them); until then the recorded copy in data/dfo_cache.json
+    is used. The pages publish no stats or ratings, so this source syncs no stats.
+    """
+    key = 'dailyfaceoff'
+    league = 'nhl'
+    name = 'Daily Faceoff'
+    needs_network = True
+    capabilities = {'rosters': True, 'lines': True, 'injuries': True, 'stats': False}
+
+    def fetch_teams(self, refresh=True):
+        """-> [SrcTeam] for the 32 NHL teams, keyed by tri code."""
+        data, info = fetch_all(refresh)
+        self._last_info = info     # the fetch's info (a warning when the download fell back to the saved copy)
+        out = []
+        for tri in sorted(data, key=lambda t: sync.TRI_TEAM0.get(t, 99)):
+            t = data[tri]
+            roster = [base.SrcPlayer(name=p['name'], pos=p['pos'], extra={'group': p['group'], 'injury': p['inj']}) for p in t['players']]
+            out.append(base.SrcTeam(name=t['name'], tri=tri, slug=tri, roster=roster, lines=t['players'],
+                                    injuries=[p.name for p in roster if (p.extra['group'] == 'ir' and p.extra['injury'] != 'dtd') or p.extra['injury'] in OUT]))
+        return out
+
+    def preview_info(self):
+        """Info of the last fetch (source label, as-of, a fallback warning);
+        the recorded copy's stamp when no fetch ran in this process."""
+        info = getattr(self, '_last_info', None)
+        if info is None:
+            info = fetch_all(refresh=False)[1]
+        return info
+
+    def fetch_player(self, ref):
+        """ref = the full name as Daily Faceoff lists it. -> SrcPlayer or None (uses the recorded copy)."""
+        for t in self.fetch_teams(refresh=False):
+            for p in t.roster:
+                if p.name == ref:
+                    return p
+        return None
+
+    def changeset(self, m, teams=None):
+        """The change set a sync of `teams` (default: all 32) would produce against the open model `m`.
+        Read-only: computes the plan, writes nothing (the Sync page, #20, applies it).
+        `teams` may be [SrcTeam] (the Sync page passes what fetch_teams returned)
+        or [tri codes]; selection is by the source slug, which for this source
+        is the tri code (issue #20)."""
+        want = {t.slug for t in teams} if teams is not None else None
+        data, info = fetch_all(refresh=False)
+        plans = plan_all(m, data)
+        cs = base.ChangeSet(source=self.key, league=self.league, as_of=info.get('as_of', ''))
+        for tri, p in plans.items():
+            if want is not None and tri not in want:
+                continue
+            if p['status'] != 'ok':
+                continue
+            _team_changes(m, tri, p, cs)
+        return cs
+
+
+def _team_changes(m, tri, p, cs):
+    """One team's plan -> Change objects: slot changes carry player ids, the plan's notes become name-only entries."""
+    nm = lambda i: '%s %s' % m.names[i]
+    cur = lineup.read_all(m, tri) or {}
+    labels = []
+    for k in range(4):
+        labels += ['Forwards %d %s' % (k + 1, s) for s in ('LW', 'C', 'RW')]
+    for k in range(3):
+        labels += ['Defence %d %s' % (k + 1, s) for s in ('LD', 'RD')]
+    labels += ['Goalie 1', 'Goalie 2']
+
+    def diff(ids, curids, lab):
+        for k, i in enumerate(ids):
+            if i is None:
+                continue
+            old = curids[k] if k < len(curids) else None
+            if old != i:
+                cs.changes.append(base.Change('line', tri, nm(i), i, '%s: %s -> %s' % (lab[k], nm(old) if old is not None else '-', nm(i))))
+
+    diff(p['F'], cur.get('EVF', []), labels)
+    diff(p['D'], cur.get('EVD', []), labels[12:])
+    diff(p['G'], cur.get('G', []), labels[18:])
+    for key, lab in (('PP1', 'Power play 1'), ('PP2', 'Power play 2'), ('PK1', 'Penalty kill 1'), ('PK2', 'Penalty kill 2')):
+        u = p.get('special', {}).get(key)
+        if u:
+            slots = PP_SLOTS if key.startswith('PP') else PK_SLOTS
+            diff(u, cur.get(key, []), ['%s %s' % (lab, s) for s in slots])
+    note_kind = {'injured': 'injury', 'filled': 'add', 'dropped': 'remove', 'kept_injured': 'note'}
+    for k, kind in note_kind.items():
+        for s in p.get('notes', {}).get(k, []):
+            cs.changes.append(base.Change(kind, tri, s, None, s))
+    # issue #20: the Sync page wants structured unmatched entries (its
+    # search-and-link works off the name). notes['missing'] strings are
+    # 'NAME (reason)' (both known reason suffixes); the legacy DFO view
+    # keeps reading the plain strings from the plan's notes.
+    for s in p.get('notes', {}).get('missing', []):
+        name, sep, reason = s.rpartition(' (')
+        cs.unmatched.append({'team': tri, 'name': name or s, 'pos': '', 'detail': reason.rstrip(')') if sep else ''})

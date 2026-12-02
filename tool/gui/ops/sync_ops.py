@@ -1,0 +1,718 @@
+"""Real-NHL-roster check, create-missing, DFO sync and the saved API snapshot (issue #3: moved from ops.py)."""
+import os, time, shutil
+import sync, eaattr
+from .common import TOOL, G_, _label, _has_row
+from .lines import lines_state, set_lines
+from .transfers import trade, replace, _bump_in, move_to
+
+_ctx = {}
+def _ahl(m):
+    k = id(m)
+    if k not in _ctx:
+        import ahl_apply
+        A = ahl_apply.Ahl(m); ahl_apply.Ahl.realset = {i for pl in A.plan().values() for i, _ in pl if i is not None}
+        _ctx.clear(); _ctx[k] = A
+    return _ctx[k]
+
+
+API_TXT = os.path.join(TOOL, '..', 'data', 'api32.txt')
+HANDS_JSON = os.path.join(TOOL, '..', 'data', 'api32_hands.json')
+
+def refresh_real_rosters(timeout=15):
+    """Download the current rosters of the 32 NHL teams (api-web.nhle.com), rewrite data/api32.txt and return (rosters, changes since the saved snapshot).
+    Raises (and leaves the saved snapshot untouched) if anything is missing."""
+    import nhlapi, concurrent.futures as cf
+    old = nhlapi.load_cache(API_TXT) if os.path.isfile(API_TXT) else {}
+    hands = {}
+    with cf.ThreadPoolExecutor(8) as ex: res = dict(ex.map(lambda t: (t, nhlapi.fetch(t, timeout, hands)), nhlapi.TEAMS))
+    bad = [t for t, pl in res.items() if len(pl) < 18]
+    if bad: raise ValueError('incomplete data for ' + ', '.join(bad))
+    clean = lambda x: str(x).replace(',', ' ').replace(';', ' ').replace('|', ' ')
+    lines = ['%s|%s' % (t, ';'.join(','.join([str(r[0]), clean(r[1]), clean(r[2]), str(r[3]), r[4], r[5]]) for r in pl)) for t, pl in res.items()]
+    where_old = {r[0]: (t, r) for t, pl in old.items() for r in pl}; where_new = {r[0]: (t, r) for t, pl in res.items() for r in pl}
+    changes = []
+    for pid, (t, r) in where_new.items():
+        o = where_old.get(pid)
+        if old and (o is None or o[0] != t): changes.append({'name': r[1] + ' ' + r[2], 'from': o[0] if o else '(not on a roster)', 'to': t})
+    for pid, (t, r) in where_old.items():
+        if pid not in where_new: changes.append({'name': r[1] + ' ' + r[2], 'from': t, 'to': '(not on a roster)'})
+    if os.path.isfile(API_TXT): shutil.copyfile(API_TXT, API_TXT + '.prev')
+    tmp = API_TXT + '.new'
+    with open(tmp, 'w', encoding='utf8') as f: f.write('\n'.join(lines) + '\n')
+    os.replace(tmp, API_TXT)
+    try:
+        import json
+        if hands:
+            with open(HANDS_JSON, 'w', encoding='utf8') as f: json.dump({str(k): v for k, v in hands.items()}, f)
+    except Exception: pass
+    return res, changes
+
+def real_rosters(refresh=True):
+    """(rosters, info). Tries the live NHL rosters first; falls back to the saved snapshot with a warning."""
+    import nhlapi
+    info = {'source': 'saved', 'warning': '', 'changes': []}
+    if refresh:
+        try:
+            res, ch = refresh_real_rosters(); info.update(source='live', changes=ch, as_of=time.strftime('%Y-%m-%d %H:%M')); return res, info
+        except Exception as e:
+            info['warning'] = 'Could not download the current NHL rosters (%s). Using the saved snapshot instead, which may be out of date.' % (str(e) or type(e).__name__)
+    if os.path.isfile(API_TXT):
+        info['as_of'] = time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(API_TXT)))
+        return nhlapi.load_cache(API_TXT), info
+    info['as_of'] = 'never'
+    if not info.get('warning'):
+        info['warning'] = 'No saved NHL roster snapshot found. Run the check with an internet connection to download current rosters.'
+    return {}, info
+
+def realcheck(m, refresh=True):
+    """Real NHL rosters (downloaded fresh each time, saved snapshot as fallback) vs the open roster: who is not on his real NHL team."""
+    from dfo_match import Matcher
+    api, info = real_rosters(refresh); mt = Matcher(m); d = m.d; out = []; n = 0; m._real = {}
+    for tri, pl in api.items():
+        for rec in pl:
+            n += 1; pos = rec[4]; name = rec[1] + ' ' + rec[2]
+            i = mt.find(name, 'G' if pos == 'G' else ('D' if pos == 'D' else 'F'), tri)
+            if i is None: out.append({'team': tri, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': 'not in the game', 'status': 'missing', 'kind': 'missing'}); continue
+            m._real[i] = tri
+            T1 = sync.TRI_TEAM0[tri] + 1; cur_t = d.player_get(i, 'dXSB')
+            if cur_t != T1:
+                s = m.summary(i); cur = (s['team'] or s.get('club') or 'free agent') + ((' (%s farm team)' if 37 <= cur_t <= 68 else ' (property of %s)') % s['parent'] if s.get('parent') else '')
+                parked = cur_t > 32 and d.player_get(i, 'dbBW') == T1      # on the affiliate of his real team: the game's NHL team has no free roster row for him
+                out.append({'team': tri, 'id': i, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': cur, 'status': 'parked' if parked else 'wrong team', 'kind': 'parked' if parked else 'move'})
+    return {'checked': n, 'not_on_team': out, **info}
+
+
+
+def apply_moves(m, ids):
+    """Move the selected players (from the real-roster check) to their real NHL team. Each one swaps places with a player of the same position group
+    on that team who does not belong there (preferably the one whose real team is the mover's current team, so both end up right). Nothing is saved."""
+    if getattr(m, '_real', None) is None: realcheck(m, refresh=False)
+    real = m._real; d = m.d; sel = [int(x) for x in ids]; log = []; failed = []; done = 0
+    for x in sel:
+        lab = _label(m, x); tri = real.get(x)
+        if not tri: failed.append(lab + ': not matched to a real NHL team'); continue
+        T = sync.TRI_TEAM0[tri] + 1; C = d.player_get(x, 'dXSB')
+        if C == T: log.append(lab + ': already on ' + tri); continue
+        g = G_(m.summary(x)['pos']); cur_tri = sync.TEAM_NAME.get(C - 1) if 1 <= C <= 32 else None; near = m.summary(x).get('ovr', 60)
+        cands = []
+        for p in range(d.P.n):
+            if p == x or not m.names[p][1] or d.player_get(p, 'dXSB') != T or real.get(p) == tri: continue
+            if G_(m.summary(p)['pos']) != g or not _has_row(m, p): continue
+            r = real.get(p); rank = 0 if (r and r == cur_tri) else (1 if r is None else 2)
+            if rank == 2: continue          # belongs on another NHL team: do not push him to a wrong team
+            cands.append((rank, abs(m.summary(p).get('ovr', 0) - near), p))
+        if not cands:
+            try: note = _bump_in(m, x, tri, g, real)
+            except Exception as e: failed.append('%s -> %s: %s' % (lab, tri, e)); continue
+            done += 1; log.append('%s -> %s. %s.' % (lab, tri, note)); continue
+        y = min(cands)[2]
+        try:
+            msg = trade(m, x, y) if _has_row(m, x) else replace(m, y, x)
+        except ValueError as e:
+            failed.append('%s: %s' % (lab, e)); continue
+        done += 1; log.append('%s -> %s (swapped with %s). %s' % (lab, tri, _label(m, y), msg))
+    d._maps = None
+    return {'moved': done, 'lines': log, 'failed': failed}
+
+
+def _ea_table():
+    """normalised name -> (overall, position) from EA's top 300 (data/ea300.txt) and nhlratings.net (data/nhlratings.txt)."""
+    tab = {}; base = os.path.join(TOOL, '..', 'data')
+    try:
+        for line in open(os.path.join(base, 'nhlratings.txt'), encoding='utf8'):
+            if line.startswith('#') or '|' not in line: continue
+            n, o = line.rsplit('|', 1)
+            try: tab[eaattr._nk(n.strip())] = (int(o), None)
+            except ValueError: pass
+    except OSError: pass
+    try:
+        for line in open(os.path.join(base, 'ea300.txt'), encoding='utf8'):
+            f = line.rstrip('\n').split('|')
+            if len(f) > 4:
+                try: tab[eaattr._nk(f[1] + ' ' + f[2])] = (int(f[3]), {'CEN': 'C'}.get(f[4], f[4]))
+                except ValueError: pass
+    except OSError: pass
+    return tab
+
+def _guess_role(g, pos, ovr):
+    if g == 'G': return 2 if ovr >= 88 else 3 if ovr >= 80 else 4 if ovr >= 72 else 5
+    if g == 'D': return 3 if ovr >= 78 else 4 if ovr >= 70 else 5
+    return 2 if ovr >= 90 else 3 if ovr >= 80 else 4 if ovr >= 72 else 5
+
+def create_missing(m, api_ids):
+    """Create real NHL players who are not in the game. Each takes the roster row of a spare player (one who is not on any real NHL roster) on his real NHL team;
+    if that team has no spare of the position, a spare on its AHL affiliate (he is then parked there, like Park does). Overall comes from EA's top 300 /
+    nhlratings.net, otherwise a depth default; role and potential are guessed from overall and age. Nothing is saved."""
+    import nhlapi, json
+    from ahl_apply import Ahl
+    from .players import create
+    api = nhlapi.load_cache(API_TXT); recs = {r[0]: (t, r) for t, pl in api.items() for r in pl}
+    if not recs: return {'done': 0, 'failed': ['No saved NHL roster snapshot available. Run the check with an internet connection first.'], 'log': []}
+    if getattr(m, '_real', None) is None: realcheck(m, refresh=False)
+    real = m._real; d = m.d; ea = _ea_table(); log = []; failed = []; done = 0
+    try: hands = {int(k): v for k, v in json.load(open(HANDS_JSON, encoding='utf8')).items()}
+    except Exception: hands = {}
+    A = _ahl(m); aff = {}
+    for t0, p in A.parent.items(): aff.setdefault(p, t0)
+    protected = set(A.nhl) | set(Ahl.realset)
+    for aid in [int(x) for x in api_ids]:
+        if aid not in recs: failed.append('#%s: not in the saved NHL roster copy - run the check again' % aid); continue
+        tri, r = recs[aid]; name = r[1] + ' ' + r[2]; pc = r[4]; g = 'G' if pc == 'G' else ('D' if pc == 'D' else 'F')
+        if any(m.names[i] == (r[1], r[2]) for i in range(d.P.n)): failed.append(name + ': a player with exactly that name is already in the game (spelling differs from the NHL list?)'); continue
+        eo = ea.get(eaattr._nk(name)); ovr = eo[0] if eo else {'F': 68, 'D': 66, 'G': 66}[g]
+        pos = {'C': 'C', 'L': 'LW', 'R': 'RW', 'G': 'G'}.get(pc) or (eo[1] if eo and eo[1] in ('LD', 'RD') else ('RD' if hands.get(aid) == 'R' else 'LD'))
+        dob = r[5]
+        if not dob: failed.append(name + ': the NHL list has no birth date'); continue
+        age = 2026 - int(dob[:4]); pot = 'HIGH' if age <= 22 else ('MED' if age <= 26 else 'LOW')
+        T1 = sync.TRI_TEAM0[tri] + 1
+        cands = [p for p in range(d.P.n) if m.names[p][1] and d.player_get(p, 'dXSB') == T1 and p not in real and G_(m.summary(p)['pos']) == g and _has_row(m, p)]
+        where = tri
+        if not cands:
+            t0 = aff.get(T1); occ = A.occupants(t0) if t0 is not None else {}
+            cands = [v for v in occ if v not in protected and v not in real and G_(m.summary(v)['pos']) == g]
+            where = (A.sy.tname.get(t0) if t0 is not None else '?') + ' (%s farm team)' % tri
+        if not cands: failed.append('%s: no spare %s on %s or its farm team to take the place of' % (name, {'F': 'forward', 'D': 'defenceman', 'G': 'goalie'}[g], tri)); continue
+        out = min(cands, key=lambda v: (d.player_get(v, 'dbBW') != 0, m.summary(v).get('ovr', 0)))
+        spec = {'first': r[1], 'last': r[2], 'pos': pos, 'dob': dob, 'number': r[3], 'ovr': ovr, 'role': _guess_role(g, pos, ovr), 'pot': pot, 'replace_id': out}
+        try: newp, msg = create(m, spec)
+        except Exception as e: failed.append('%s: %s' % (name, e)); continue
+        real[newp] = tri; protected.add(newp); done += 1
+        log.append('%s created on %s (%s, overall %d%s). %s' % (name, where, pos, ovr, '' if eo else ', estimated', msg))
+    d._maps = None
+    return {'created': done, 'lines': log, 'failed': failed}
+
+
+
+# ---------------- Daily Faceoff sync
+def dfo_preview(m, refresh=True):
+    """Download the Daily Faceoff lines (or use the saved copy) and work out what each team would look like. Changes nothing."""
+    from sources import dailyfaceoff as dfosync
+    data, info = dfosync.fetch_all(refresh); plans = dfosync.plan_all(m, data); m._dfo_plans = plans
+    teams = []
+    for tri in sorted(plans):
+        p = plans[tri]
+        teams.append({k: p.get(k) for k in ('tri', 'name', 'status', 'reason', 'updated', 'changed', 'notes', 'lines')})
+    return {'teams': teams, 'info': info}
+
+def dfo_apply(m, tris):
+    """Apply the planned Daily Faceoff lines for the chosen teams to the open roster (not saved until you save)."""
+    plans = getattr(m, '_dfo_plans', None)
+    if not plans: raise ValueError('Fetch the Daily Faceoff lines first.')
+    done = []; failed = []
+    for tri in tris:
+        p = plans.get(tri)
+        if not p or p['status'] != 'ok': failed.append(f"{tri}: {p['reason'] if p else 'no plan'}"); continue
+        try: set_lines(m, tri, p['F'], p['D'], p['G'], p['special']); done.append(tri)
+        except Exception as e: failed.append(f'{tri}: {e}')
+    return {'applied': len(done), 'teams': done, 'failed': failed}
+
+
+# ---------------- AHL roster sync (issue #19, plan item 19)
+def ahl_preview(m):
+    """What the static AHL rosters file (data/ahl_rosters.txt, sources/ahl.py)
+    would change in the open roster: moves between clubs / the free agents,
+    players to be created, and notes that need a human look. Changes nothing
+    and writes no journal entry. When the file is absent there is no data:
+    an empty preview with `ok: false` and the guidance to show, not an error."""
+    from sources import ahl as ahl_src
+    from sources import ahl_sync
+    src = ahl_src.AhlSource()
+    teams = src.fetch_teams()
+    if not teams:
+        return {'ok': False, 'error': 'data/ahl_rosters.txt is not present - put the static AHL rosters file in the data folder (see GUI_README.md) and try again',
+                'changes': [], 'unmatched': [], 'as_of': ''}
+    p = ahl_sync.plan(m, teams)
+    m._ahl_plan = p   # the plan the preview showed (apply recomputes its own)
+    changes = []
+    for mv in p['moves']:
+        changes.append({'kind': 'move', 'team': mv['team'], 'player': mv['name'], 'player_id': mv['id'], 'detail': mv['detail']})
+    for a in p['adds']:
+        changes.append({'kind': 'add', 'team': a['team'], 'player': a['name'], 'player_id': None, 'detail': a['detail']})
+    for n in p['notes']:
+        changes.append({'kind': 'note', 'team': n['team'], 'player': n.get('player', ''), 'player_id': n.get('id'), 'detail': n['text']})
+    return {'ok': True, 'as_of': src._as_of(), 'changes': changes, 'unmatched': p['unmatched']}
+
+def ahl_apply(m):
+    """Apply the AHL roster sync to the open roster (not saved until you save).
+    Re-reads the file and the current roster, then: a save player on a listed
+    team who is in no source section becomes a free agent; a matched player on
+    the wrong club is moved by the issue #13 move engine, where the players
+    the file lists on the target team are never displaced (`keep`); a player
+    nobody in the save matches is created with the issue #21 policy ratings.
+    Part A of the policy is enforced for the whole batch: a byte snapshot of
+    the existing players' rating rows is taken first and checked at the end,
+    so a sync can never have changed an existing player's ratings. The whole
+    batch is one journal entry (the server's jop); one Undo takes it all back."""
+    from sources import ahl as ahl_src
+    from sources import ahl_sync
+    import ratings_policy
+    from .players import create   # local: players -> sync_ops at module level would cycle
+    src = ahl_src.AhlSource()
+    teams = src.fetch_teams()
+    if not teams:
+        return {'applied': 0, 'lines': [], 'failed': ['data/ahl_rosters.txt is not present - put the static AHL rosters file in the data folder and try again']}
+    d = m.d
+    p = ahl_sync.plan(m, teams)
+    if not p['moves'] and not p['adds']:
+        return {'applied': 0, 'lines': [], 'failed': [], 'message': 'AHL rosters already match the open roster - nothing to do.'}
+    snap = ratings_policy.snapshot_ratings(m)
+    applied = 0; log = []; failed = []
+    for mv in p['moves']:                                     # 1. players the file does not list become free agents
+        if mv['to'] != 0:
+            continue
+        try:
+            msg = move_to(m, mv['id'], 0)
+        except Exception as e:
+            failed.append('%s -> free agents: %s' % (mv['name'], e)); continue
+        applied += 1; log.append('%s: %s' % (mv['name'], msg))
+    for mv in p['moves']:                                     # 2. matched players go to their source team
+        if mv['to'] == 0:
+            continue
+        try:
+            # plan's keep dict is keyed by team0 (the team number minus one)
+            msg = move_to(m, mv['id'], mv['to'], keep=p['keep'].get(mv['to'] - 1, ()))
+        except Exception as e:
+            failed.append('%s -> %s: %s' % (mv['name'], mv['team'], e)); continue
+        applied += 1; log.append('%s: %s' % (mv['name'], msg))
+    for a in p['adds']:                                       # 3. nobody matches -> create with policy ratings
+        name = a['name']; parts = name.split()
+        if len(parts) < 2:
+            failed.append('%s: the file does not give a full name (first and last)' % name); continue
+        first, last = ' '.join(parts[:-1]), parts[-1]
+        if len(a['src'].dob) != 10:
+            failed.append('%s: the file has no birth date - create him manually' % name); continue
+        pos = a['src'].pos
+        if pos not in ('C', 'LW', 'RW', 'LD', 'RD', 'G'):   # the file may say 'D'; the creator wants a side
+            pos = 'G' if ratings_policy.group_of(pos) == 'G' else 'LD'
+        g = ratings_policy.group_of(pos)
+        t1 = a['t0'] + 1
+        cands = []
+        for i in range(d.P.n):
+            if not m.names[i][1] or d.player_get(i, 'dXSB') != t1 or i in p['keep'].get(a['t0'], ()):
+                continue
+            if G_(m.summary(i)['pos']) != g or not _has_row(m, i):
+                continue
+            cands.append((d.player_get(i, 'dbBW') != 0, m.summary(i).get('ovr', 0), i))
+        if not cands:
+            failed.append('%s: no room on %s - every player with a row there is listed in the file, so none may be displaced' % (name, a['team'])); continue
+        victim = min(cands)[2]
+        r = a['rating']
+        spec = {'first': first, 'last': last, 'pos': pos, 'dob': a['src'].dob, 'number': 0,
+                'ovr': r['ovr'], 'role': r['role'], 'pot': r['pot'], 'replace_id': victim}
+        try:
+            newp, msg = create(m, spec)
+        except Exception as e:
+            failed.append('%s: %s' % (name, e)); continue
+        applied += 1; log.append('%s created on %s (overall %d, %s). %s' % (name, a['team'], r['ovr'], r['from'], msg))
+    ratings_policy.check_ratings_unchanged(m, snap)
+    d._maps = None
+    return {'applied': applied, 'lines': log, 'failed': failed}
+
+
+# ---------------- generic sync: preview / select / apply (issue #20, plan item 20)
+# One code path for every source registered in tool/sources: sync_preview
+# serialises the source's ChangeSet (stable ids c000, c001, ... in changeset
+# order) and sync_apply executes exactly the selected changes, reusing each
+# source's apply machinery - DFO line / injury selections go through one
+# set_lines (#10) call per team, the AHL selections through the issue #19
+# plan (releases, then keep-protected moves, then policy-rating creates).
+# The changeset is recomputed in the current state before applying: a
+# selected id that no longer exists in it is reported failed, never
+# silently skipped.
+
+import inspect as _inspect
+
+# the kinds the user can actually select per source; the others a changeset
+# may express are informational (DFO 'filled / dropped / kept injured' are
+# consequences of the line plan, notes are just to be read)
+ACTIONABLE_KINDS = {
+    'dailyfaceoff': {'line', 'injury'},
+    'ahl': {'move', 'add'},
+}
+_DEFAULT_ACTIONABLE = set(('add', 'move', 'remove', 'line', 'injury'))
+
+# friendly guidance when a source has no data at all (issue #20)
+_SYNC_NO_DATA = {
+    'ahl': 'data/ahl_rosters.txt is not present - put the static AHL rosters file in the data folder (see GUI_README.md) and try again',
+    'dailyfaceoff': 'no Daily Faceoff data is available (no saved copy, and the download failed) - check the connection and try again',
+}
+
+
+def _actionable(source_key, kind):
+    if source_key in ACTIONABLE_KINDS:
+        return kind in ACTIONABLE_KINDS[source_key]
+    from sources import manual_csv
+    if source_key in manual_csv.MANUAL_LEAGUES:
+        # the manual league files are rosters only: moves and creates are the
+        # actionable kinds, notes stay informational (issue #22)
+        return kind in ('move', 'add')
+    return kind in _DEFAULT_ACTIONABLE
+
+
+def _sync_no_data(source_key):
+    """Friendly guidance for a source that has no data to sync from (issue #20,
+    extended for the manual league files in issue #22: name the exact file,
+    the committed template to copy it from, and the per-league reviews)."""
+    if source_key in _SYNC_NO_DATA:
+        return _SYNC_NO_DATA[source_key]
+    from sources import manual_csv
+    if source_key in manual_csv.MANUAL_LEAGUES:
+        return ('%s has no data: create data/%s from data/manual_rosters_template.txt '
+                '(the format is the ahl_rosters.txt one) and try again - '
+                'docs/sync-sources.md explains how each league is sourced'
+                % (manual_csv.MANUAL_LEAGUES[source_key], manual_csv.FILES[source_key]))
+    return 'the source has no data to sync from'
+
+
+def _change_id(i):
+    """Stable id of the i-th change in changeset order - the preview and the
+    apply agree on ids as long as the state (and the source data) is unchanged."""
+    return 'c%03d' % i
+
+
+def sync_source_info():
+    """[{key, name, league, needs_network, capabilities}] for the Sync page's
+    source picker - driven by the source registry, so a new source shows up
+    with no UI change (issue #20)."""
+    from sources import sources as _sources
+    reg = _sources()
+    return [{'key': k, 'name': reg[k].name or k, 'league': reg[k].league,
+             'needs_network': reg[k].needs_network, 'capabilities': reg[k].capabilities}
+            for k in sorted(reg)]
+
+
+def _fetch_teams(src, refresh):
+    """src.fetch_teams(), passing `refresh` only to sources whose signature
+    accepts it (Daily Faceoff does; the static AHL file does not)."""
+    if 'refresh' in _inspect.signature(src.fetch_teams).parameters:
+        return src.fetch_teams(refresh=refresh)
+    return src.fetch_teams()
+
+
+def sync_preview(m, source_key, refresh=False):
+    """What syncing `source_key` would change in the open roster, serialised
+    for the Sync page: every change gets a stable id (c000, c001, ... in
+    changeset order) and an `actionable` flag (selectable or informational),
+    plus the source's label / league / as-of / preview info, the teams
+    touched and per-kind counts. Writes nothing to the save. ->
+    {'ok': True, 'source', 'name', 'league', 'as_of', 'info', 'changes',
+     'unmatched', 'teams', 'counts'}; when the source cannot be fetched (or
+    has no data) {'ok': False, 'source', 'name', 'league', 'error', ...}.
+    """
+    from sources import get_source
+    src = get_source(source_key)()    # KeyError -> 400 listing the known keys
+    try:
+        teams = _fetch_teams(src, refresh)
+    except ValueError as e:
+        return {'ok': False, 'source': source_key, 'name': src.name or source_key,
+                'league': src.league, 'error': str(e), 'changes': [], 'unmatched': []}
+    if not teams:
+        return {'ok': False, 'source': source_key, 'name': src.name or source_key,
+                'league': src.league, 'error': _sync_no_data(source_key),
+                'changes': [], 'unmatched': []}
+    cs = src.changeset(m, teams)
+    changes = []
+    counts = {}
+    for i, ch in enumerate(cs.changes):
+        counts[ch.kind] = counts.get(ch.kind, 0) + 1
+        changes.append({'id': _change_id(i), 'kind': ch.kind, 'team': ch.team,
+                        'player': ch.player, 'player_id': ch.player_id, 'detail': ch.detail,
+                        'actionable': _actionable(source_key, ch.kind)})
+    # the Sync page renders structured unmatched entries; a source that
+    # reports plain names still previews (issue #20)
+    unmatched = [u if isinstance(u, dict) else {'name': u, 'team': '', 'pos': '', 'detail': ''} for u in cs.unmatched]
+    return {'ok': True, 'source': source_key, 'name': src.name or source_key,
+            'league': src.league, 'as_of': cs.as_of, 'info': src.preview_info(),
+            'changes': changes, 'unmatched': unmatched,
+            'teams': sorted({c.team for c in cs.changes}), 'counts': counts}
+
+
+def sync_apply(m, source_key, selected):
+    """Apply exactly the selected changes (ids from sync_preview) as one
+    batch (the server wraps the batch in a single 'sync' journal entry;
+    nothing is written to disk until Save). The changeset is recomputed in
+    the current state first: a selected id that no longer exists in it - the
+    preconditions changed - is reported failed, never silently skipped, and
+    a selected change of a non-actionable kind is reported as such. An empty
+    selection is a no-op with a message. -> {'applied', 'lines', 'failed'}"""
+    from sources import get_source
+    selected = [str(s) for s in (selected or [])]
+    if not selected:
+        return {'applied': 0, 'lines': ['Nothing selected - nothing to do.'], 'failed': []}
+    src = get_source(source_key)()
+    try:
+        teams = _fetch_teams(src, False)
+    except ValueError as e:
+        return {'applied': 0, 'lines': [], 'failed': ['cannot apply: ' + str(e)]}
+    if not teams:
+        return {'applied': 0, 'lines': [], 'failed': [_sync_no_data(source_key)]}
+    if source_key == 'dailyfaceoff':
+        from sources import dailyfaceoff as dfo
+        data, _info = dfo.fetch_all(refresh=False)
+        plans = dfo.plan_all(m, data)
+        return _apply_dfo(m, plans, src.changeset(m, teams), selected)
+    from sources import manual_csv as _manual
+    if source_key == 'ahl' or source_key in _manual.MANUAL_LEAGUES:
+        # the AHL file and the manual league files (issue #22) share one
+        # plan / apply core; `league` picks the #21 policy base table
+        from sources import ahl_sync
+        p = ahl_sync.plan(m, teams, source_key=source_key, league=src.league)
+        return _apply_ahl(m, p, src.changeset(m, teams), selected)
+    # the registry can hold sources the Sync page previews but that have no
+    # apply path yet (issue #20): refuse loudly rather than guessing a
+    # mechanism and mis-applying the ticked changes
+    return {'applied': 0, 'lines': [], 'failed': ['%s: this source previews from the Sync page but has no apply path yet - the ticked changes were not applied' % src.name]}
+
+
+def _dfo_slot(label):
+    """'Forwards 1 LW' / 'Defence 2 RD' / 'Goalie 1' / 'Power play 1 C' /
+    'Penalty kill 2 LD' - the labels dailyfaceoff._team_changes writes into
+    a line change's detail - -> (which, unit, slot index), or None."""
+    from sources import dailyfaceoff as dfo
+    parts = label.split()
+    try:
+        if parts[0] == 'Forwards':
+            return ('F', None, (int(parts[1]) - 1) * 3 + {'LW': 0, 'C': 1, 'RW': 2}[parts[2]])
+        if parts[0] == 'Defence':
+            return ('D', None, (int(parts[1]) - 1) * 2 + {'LD': 0, 'RD': 1}[parts[2]])
+        if parts[0] == 'Goalie':
+            return ('G', None, int(parts[1]) - 1)
+        if parts[0] == 'Power':
+            return (None, 'PP' + parts[2], dfo.PP_SLOTS.index(parts[3]))
+        if parts[0] == 'Penalty':
+            return (None, 'PK' + parts[2], dfo.PK_SLOTS.index(parts[3]))
+    except (IndexError, ValueError, KeyError):
+        pass
+    return None
+
+
+def _apply_dfo(m, plans, cs, selected):
+    """The selected Daily Faceoff line / injury changes: per team, start from
+    the current lineup, move every selected even-strength slot to the
+    occupant the plan wants for it, scratch the selected injured players
+    (the plan's fill takes the slot) and write the team back with ONE
+    set_lines (#10). A team whose plan is not ok, whose lines are unreadable
+    or whose mixed lineup fails set_lines's validation fails as a team; a
+    special unit that would reference players outside the final 20 is left
+    out and reported failed instead of taking the even-strength changes down
+    with it."""
+    import lineup as lu
+    from .lines import set_lines
+    by_id = {_change_id(i): ch for i, ch in enumerate(cs.changes)}
+    by_team = {}
+    failed = []
+    for s in selected:
+        ch = by_id.get(s)
+        if ch is None:
+            failed.append('selected change %s is no longer in the changeset (the state changed - run the preview again)' % s)
+            continue
+        if ch.kind not in ACTIONABLE_KINDS['dailyfaceoff']:
+            failed.append('%s: %r changes are informational and cannot be selected' % (ch.player or ch.team, ch.kind))
+            continue
+        by_team.setdefault(ch.team, []).append(ch)
+    applied = 0; log = []
+    for tri in sorted(by_team):
+        chs = by_team[tri]
+        p = plans.get(tri)
+        if not p or p['status'] != 'ok':
+            r = (p or {}).get('reason', 'no Daily Faceoff data for this team')
+            for ch in chs:
+                failed.append('%s: %s' % (tri, r))
+            continue
+        cur = lu.read_all(m, tri)
+        if cur is None:
+            r = lu.explain_unreadable(m, tri)
+            for ch in chs:
+                failed.append('%s: %s' % (tri, r))
+            continue
+        F, D, G = list(cur['EVF']), list(cur['EVD']), list(cur['G'])
+        plan_get = {
+            'F': lambda i: p['F'][i] if i < len(p['F']) else None,
+            'D': lambda i: p['D'][i] if i < len(p['D']) else None,
+            'G': lambda i: p['G'][i] if i < len(p['G']) else None,
+        }
+        lst_of = {'F': F, 'D': D, 'G': G}
+        unit_sel = {}       # unit key -> {slot index} the user selected
+        unit_changes = {}   # unit key -> [change] that touched the unit
+        unit_fail = []
+        bad_ch = set()      # changes already reported failed for this team
+        nm = lambda i: None if i is None else '%s %s' % m.names[i]
+        for ch in chs:
+            if ch.kind == 'line':
+                lab = ch.detail.split(':', 1)[0]
+                tgt = _dfo_slot(lab)
+                if tgt is None:
+                    unit_fail.append('%s: cannot parse slot %r (run the preview again)' % (ch.player, lab))
+                    bad_ch.add(ch)
+                    continue
+                which, unit, idx = tgt
+                if unit is None:
+                    occ = plan_get[which](idx)
+                    if occ is None:
+                        unit_fail.append('%s: the plan has no occupant for %s' % (ch.player, lab))
+                        bad_ch.add(ch)
+                        continue
+                    lst_of[which][idx] = occ
+                else:
+                    u = p.get('special', {}).get(unit)
+                    if not u or idx >= len(u) or u[idx] is None:
+                        unit_fail.append('%s: the plan has no %s unit (run the preview again)' % (ch.player, unit))
+                        bad_ch.add(ch)
+                        continue
+                    unit_sel.setdefault(unit, set()).add(idx)
+                    unit_changes.setdefault(unit, []).append(ch)
+            else:    # 'injury': scratch the named player, the plan's fill takes his slot
+                hit = None
+                for which in ('F', 'D', 'G'):
+                    for idx, x in enumerate(lst_of[which]):
+                        if x is not None and nm(x) == ch.player:
+                            hit = (which, idx)
+                            break
+                    if hit:
+                        break
+                if hit is None:
+                    unit_fail.append("%s: not in the team's lineup anymore (run the preview again)" % ch.player)
+                    bad_ch.add(ch)
+                    continue
+                which, idx = hit
+                occ = plan_get[which](idx)
+                if occ is None:
+                    unit_fail.append('%s: the plan has no replacement for his slot' % ch.player)
+                    bad_ch.add(ch)
+                    continue
+                lst_of[which][idx] = occ
+        # final special units: selected slots from the plan, the rest as they are now;
+        # a unit the final 20 cannot hold is dropped (and reported) instead of failing the team
+        special = {}
+        for unit, idxs in sorted(unit_sel.items()):
+            cur_u = list(cur.get(unit, []) or [])
+            fin = list(cur_u)
+            for i in idxs:
+                if i < len(p['special'][unit]):
+                    fin[i] = p['special'][unit][i]
+            dressed = set(F) | set(D) | set(G)
+            if any(x is not None and x not in dressed for x in fin):
+                for ch in unit_changes.get(unit, []):
+                    if ch in bad_ch:
+                        continue
+                    unit_fail.append('%s: %s includes players outside the selected 20-man lineup' % (ch.player, unit))
+                    bad_ch.add(ch)
+                continue
+            special[unit] = fin
+        if unit_fail:
+            failed.extend(unit_fail)
+        try:
+            set_lines(m, tri, F, D, G, special or None)
+        except Exception as e:
+            for ch in chs:
+                failed.append('%s %s: %s' % (tri, ch.player, e))
+            continue
+        for ch in chs:
+            if ch in bad_ch:
+                continue    # already reported (a dropped unit / unparseable slot)
+            applied += 1
+            log.append('%s: %s' % (tri, ch.detail if ch.kind == 'line' else ch.player + ' scratched - the plan fills the slot'))
+    return {'applied': applied, 'lines': log, 'failed': failed}
+
+
+def _apply_ahl(m, p, cs, selected):
+    """The selected entries of the issue #19 plan, in the same order and with
+    the same machinery as ahl_apply: releases first, then moves (the players
+    the source lists on the target team are never displaced), then creates
+    with the signed-off #21 policy ratings. `p` is the plan recomputed in the
+    current state, so the keep set and the victim search see the file in
+    full, not just the selection."""
+    import ratings_policy
+    from .players import create
+    d = m.d
+    by_id = {_change_id(i): ch for i, ch in enumerate(cs.changes)}
+    sel_moves, sel_adds = set(), set()
+    failed = []
+    for s in selected:
+        ch = by_id.get(s)
+        if ch is None:
+            failed.append('selected change %s is no longer in the changeset (the state changed - run the preview again)' % s)
+            continue
+        if ch.kind == 'move':
+            sel_moves.add(ch.player_id)
+        elif ch.kind == 'add':
+            sel_adds.add(ch.player)
+        else:
+            failed.append('%s: %r changes are informational and cannot be selected' % (ch.player or ch.team, ch.kind))
+    pmoves = [mv for mv in p['moves'] if mv['id'] in sel_moves]
+    pads = [a for a in p['adds'] if a['name'] in sel_adds]
+    if not pmoves and not pads and not failed:
+        return {'applied': 0, 'lines': ['Nothing to apply - the selection matches no change.'], 'failed': failed}
+    snap = ratings_policy.snapshot_ratings(m)
+    applied = 0; log = []
+    for mv in [x for x in pmoves if x['to'] == 0]:                 # 1. players the source does not list become free agents
+        try:
+            msg = move_to(m, mv['id'], 0)
+        except Exception as e:
+            failed.append('%s -> free agents: %s' % (mv['name'], e)); continue
+        applied += 1; log.append('%s: %s' % (mv['name'], msg))
+    for mv in [x for x in pmoves if x['to'] != 0]:                 # 2. matched players go to their source team
+        try:
+            msg = move_to(m, mv['id'], mv['to'], keep=p['keep'].get(mv['to'] - 1, ()))
+        except Exception as e:
+            failed.append('%s -> %s: %s' % (mv['name'], mv['team'], e)); continue
+        applied += 1; log.append('%s: %s' % (mv['name'], msg))
+    for a in pads:                                                 # 3. nobody matches -> create with policy ratings
+        name = a['name']; parts = name.split()
+        if len(parts) < 2:
+            failed.append('%s: the source does not give a full name (first and last)' % name); continue
+        first, last = ' '.join(parts[:-1]), parts[-1]
+        if len(a['src'].dob) != 10:
+            failed.append('%s: the source has no birth date - create him manually' % name); continue
+        pos = a['src'].pos
+        if pos not in ('C', 'LW', 'RW', 'LD', 'RD', 'G'):   # a source may say 'D'; the creator wants a side
+            pos = 'G' if ratings_policy.group_of(pos) == 'G' else 'LD'
+        g = ratings_policy.group_of(pos)
+        t1 = a['t0'] + 1
+        cands = []
+        for i in range(d.P.n):
+            if not m.names[i][1] or d.player_get(i, 'dXSB') != t1 or i in p['keep'].get(a['t0'], ()):
+                continue
+            if G_(m.summary(i)['pos']) != g or not _has_row(m, i):
+                continue
+            cands.append((d.player_get(i, 'dbBW') != 0, m.summary(i).get('ovr', 0), i))
+        if not cands:
+            failed.append('%s: no room on %s - every player with a row there is listed in the source, so none may be displaced' % (name, a['team'])); continue
+        victim = min(cands)[2]
+        r = a['rating']
+        spec = {'first': first, 'last': last, 'pos': pos, 'dob': a['src'].dob, 'number': 0,
+                'ovr': r['ovr'], 'role': r['role'], 'pot': r['pot'], 'replace_id': victim}
+        try:
+            newp, msg = create(m, spec)
+        except Exception as e:
+            failed.append('%s: %s' % (name, e)); continue
+        applied += 1; log.append('%s created on %s (overall %d, %s). %s' % (name, a['team'], r['ovr'], r['from'], msg))
+    ratings_policy.check_ratings_unchanged(m, snap)
+    d._maps = None
+    return {'applied': applied, 'lines': log, 'failed': failed}
+
+
+def sync_link_search(m, source_key, q):
+    """The search box of the Sync page's unmatched list: normalised (the
+    shared dfo_match norm - accents / punctuation ignored) substring search
+    over every named player of the open save. A plain scan, not
+    model.search: the latter is index-based and the in-memory test model
+    carries no index. -> up to 30 {id, name, team, pos, ovr}."""
+    from dfo_match import norm
+    nq = norm(q or '')
+    if not nq:
+        return []
+    d = m.d
+    out = []
+    for i in range(d.P.n):
+        f, l = m.names[i]
+        if not l or nq not in norm(f) + norm(l):
+            continue
+        t = d.player_get(i, 'dXSB')
+        s = m.summary(i)
+        out.append({'id': i, 'name': '%s %s' % (f, l),
+                    'team': 'the free agents' if t == 0 else (m.club_name(t) or 'team %d' % t),
+                    'pos': s['pos'], 'ovr': s.get('ovr', 0)})
+        if len(out) >= 30:
+            break
+    return out
