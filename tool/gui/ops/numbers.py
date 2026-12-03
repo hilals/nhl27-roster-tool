@@ -57,6 +57,7 @@ def set_number(m, i, n):
     if old != n: d.player_put(i, 'sVRt', n)
     for r in spots(m, i):
         if d.get(d.E, d.ef, r, 'sVRt') != n: d.put(d.E, d.ef, r, 'sVRt', n)
+    if old != n and getattr(m, 'edited', None) is not None: m.edited.add(i)     # counts as an edited player until Save
     return old
 
 

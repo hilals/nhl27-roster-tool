@@ -55,7 +55,7 @@ def test_a_taken_number_is_refused_and_names_who_wears_it():
 def test_a_number_is_written_on_the_player_and_his_roster_spot_and_undo_brings_both_back():
     m = fresh(journal_=True)
     m.journal.begin('edit'); old = numbers.set_number(m, 0, 89); m.journal.commit()
-    assert old == 1 and m.d.player_get(0, 'sVRt') == 89 and row_number(m, 0) == 89
+    assert old == 1 and m.d.player_get(0, 'sVRt') == 89 and row_number(m, 0) == 89 and 0 in m.edited
     m.journal.undo()
     assert m.d.player_get(0, 'sVRt') == 1 and row_number(m, 0) == 1
 
