@@ -237,7 +237,9 @@ button.cmpx:hover:not(:disabled){border-color:var(--bad);color:var(--bad);backgr
 #lcOut .lcTop{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13px;border-bottom:1px solid var(--line);margin-bottom:10px;flex-wrap:wrap}
 #lcOut .lcTeam{border:1px solid var(--line);border-radius:8px;margin:8px 0;padding:8px 12px;background:var(--bg)}
 #lcOut .lcTeam .bar{margin:6px 0 0}
-#lcOut .lcIss{font-size:12px;color:var(--bad);margin-top:2px}
+#lcOut .lcIss{font-size:13px;color:var(--bad);margin-top:4px;padding-left:12px;position:relative}#lcOut .lcIss:before{content:'•';position:absolute;left:0}
+#lcOut .lcIss details{color:var(--mute);font-size:12px;margin-top:2px}#lcOut .lcIss summary{cursor:pointer}
+#lcOut .lcAdv{font-size:13px;margin-top:6px;color:var(--ink)}
 
 
 .banner{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:10px 16px 0;padding:9px 14px;border-radius:10px;background:var(--accent-soft,#e8f0ff);color:var(--ink);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent)}

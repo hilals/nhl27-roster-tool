@@ -432,7 +432,7 @@ def test_fill_redeals_a_short_team_to_its_league_rules():
     # the short team is reported against the AHL rule (18 skaters + 2 goalies),
     # and the deal it offers fills every line slot (before/after are the
     # 12F / 6D / 2G line layouts, not counts)
-    assert any('should be 18' in x for x in t['issues']), t['issues']
+    assert any('a team needs 18 (AHL rule)' in x for x in t['issues']), t['issues']
     assert None not in t['after']['F'] + t['after']['D'] + t['after']['G']
     a = offseason.offseason_fill_apply(m)
     assert len(a['fixed']) == 1 and a['unfixable'] == [], a

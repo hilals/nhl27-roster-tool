@@ -45,7 +45,7 @@ async function openLines(teamId,name=''){   // issue #10: teamId = an NHL tri co
     let D='';for(let k=0;k<3;k++)['LD','RD'].forEach((pp,j)=>D+=sel('D',k,`Pair ${k+1} · ${pp==='LD'?'left D':'right D'}`,r.default.D[2*k+j]));
     const Gg=sel('G',0,'Starter',r.default.G[0])+sel('G',1,'Backup',r.default.G[1]);
     const SP=(r.modes||[]).map(md=>`<details class="spd" style="margin:.4em 0"><summary style="cursor:pointer">${esc(md.label)}</summary><div class="lg">${md.slots.map((sl,j)=>`<label>${esc(sl)}<select class="sp" data-m="${md.key}" data-j="${j}" data-cur="${md.values[j]==null?'':md.values[j]}"></select></label>`).join('')}</div></details>`).join('');
-    const note=r.real_lines?'Everything below is read from the roster, in the same order the game shows. Each pick goes into exactly that slot. A player keeps his power-play, penalty-kill and extra roles when he changes line; a player who stops dressing hands his roles to whoever takes his even-strength spot. Everyone not picked becomes a scratch.':'<b style="color:#e66">Warning: this team\'s line slots could not be read'+(r.lines_problem?' ('+esc(r.lines_problem)+')':'')+', so the order below is only a guess and power-play / penalty-kill lines cannot be edited. Pressing Set lines re-deals the slots by a statistical rule that may not match what the game shows, and can undo lines you set in game.</b> Everyone not picked becomes a scratch.';
+    const note=r.real_lines?'Everything below is read from the roster, in the same order the game shows. Each pick goes into exactly that slot. A player keeps his power-play, penalty-kill and extra roles when he changes line; a player who stops dressing hands his roles to whoever takes his even-strength spot. Everyone not picked becomes a scratch.':'<b style="color:#e66">Warning: this team\'s line spots are mixed up in the roster, so the lines below are only a guess and Set lines will most likely be refused (nothing is changed then).</b>'+(r.lines_problem?'<details><summary>Details</summary><div class="sub">'+esc(r.lines_problem)+'</div></details>':'');
     modal(`<h3 style="margin-top:0">${esc(name||teamId)} lines</h3><div class="sub">${note}</div><div id="ldfo"></div>
       <h3>Forwards</h3><div class="lg">${F}</div><h3>Defence (3 pairs)</h3><div class="lg lg2">${D}</div><h3>Goalies</h3><div class="lg">${Gg}</div>
       ${r.modes?`<h3>Power play, penalty kill and extra lines</h3><div class="sub">Open a section to change it. Only the 20 players picked above can be used. A slot left on "(replacement takes over)" goes to whoever takes over the even-strength spot of the player who held it.</div>${SP}`:''}
@@ -116,11 +116,14 @@ function lcText(){   // the plain-text report, built once and reused by Copy and
     +(LC.line_editable?'':' - info only (this league has no roster rules, so no auto-repair)')+'\n';
   if(LC.with_issues===0)return s+'All teams are clean.\n';
   for(const t of LC.teams)if(t.issues.length){
-    s+='\n#'+t.number+(t.name?' '+t.name:'')+(LC.line_editable?(t.repair_offered?' (repair offered)':' (no auto-repair offered)'):'')+'\n';
-    for(const i of t.issues)s+='  - '+i.message+'\n';
+    s+='\n#'+t.number+(t.name?' '+t.name:'')+' - '+t.issues.length+' problem'+(t.issues.length===1?'':'s')+'\n';
+    for(const i of t.issues){s+='  - '+i.message+'\n';if(i.slots)s+='      Spots: '+i.slots.join(', ')+'\n'}
+    if(t.advice)s+='  What to do: '+t.advice+'\n';
   }
   return s;
 }
+function lcIssueHtml(i){   // one problem: the sentence, and the line spots it is about folded away
+  return '<div class="lcIss">'+esc(i.message)+(i.slots?'<details><summary>Show the '+i.slots.length+' spot'+(i.slots.length===1?'':'s')+'</summary><div class="sub">'+i.slots.map(esc).join(' · ')+'</div></details>':'')+'</div>'}
 function lcRender(){
   const out=$('#lcOut'),L=LC;if(!out||!L)return;
   out.style.display='';
@@ -138,9 +141,11 @@ function lcRender(){
   let h='<div class="lcTop"><b>'+esc(L.league_name)+': </b>'+L.teams_checked+' teams checked, '+L.with_issues+' with issue'+(L.with_issues===1?'':'s')+(L.line_editable?'':' — info only (no roster rules, so no auto-repair)')+'<span style="flex:1"></span><button id="lcCopy" title="Copy the report as plain text">Copy report</button><button id="lcSave" title="Download the report as a .txt file">Download report</button></div>';
   if(L.with_issues===0)h+='<div class="hint" style="padding:10px 0">All teams are clean: no missing goalie on the lines, the dressed counts match the league rules, and every line slot is held by a dressed player of the team.</div>';
   for(const t of L.teams)if(t.issues.length){
-    h+='<div class="lcTeam"><div><b>#'+t.number+(t.name?' '+esc(t.name):'')+'</b> <span class="sub">'+t.issues.length+' issue'+(t.issues.length===1?'':'s')+(L.line_editable?(t.repair_offered?' · repair offered':' · no auto-repair offered'):'')+'</span></div>'
-      +t.issues.map(i=>'<div class="lcIss">- '+esc(i.message)+'</div>').join('');
+    h+='<div class="lcTeam"><div><b>#'+t.number+(t.name?' '+esc(t.name):'')+'</b> <span class="sub">'+t.issues.length+' problem'+(t.issues.length===1?'':'s')+'</span></div>'
+      +t.issues.map(lcIssueHtml).join('')
+      +(t.advice?'<div class="lcAdv"><b>What to do:</b> '+esc(t.advice)+'</div>':'');
     if(L.line_editable&&t.repair_offered)h+='<div class="bar" style="margin-top:6px"><button class="primary lcFix" data-n="'+t.number+'" title="Re-deal this team\'s lines with the best available players (a preview first)">Repair lines</button></div>';
+    if(L.line_editable&&t.spots_repair)h+='<div class="bar" style="margin-top:6px"><button class="primary lcSpots" data-n="'+t.number+'" title="Put this team\'s line spots back in order (a preview first)">Repair line spots</button></div>';
     h+='</div>';
   }
   out.innerHTML=h;
@@ -161,6 +166,21 @@ function lcRender(){
     setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   });
   out.querySelectorAll('.lcFix').forEach(b=>b.addEventListener('click',()=>lcRepair(+b.dataset.n)));
+  out.querySelectorAll('.lcSpots').forEach(b=>b.addEventListener('click',()=>repairSpots(+b.dataset.n,lcCheck)));
+}
+// Repair line spots (a team whose spot columns are mixed up): preview, then apply as one undoable change.
+async function repairSpots(team,after){
+  let pv;
+  try{pv=await api('/api/lines/spots',{team})}catch(e){return say(e.message,'err')}
+  if(!pv.can_apply)return say("Can't repair the line spots of "+(pv.name||team)+': '+pv.reason,'warn');
+  modal(`<h3 style="margin-top:0">Repair the line spots of ${esc(pv.name||('team #'+pv.team))}?</h3>
+    <div class="sub">This team's line spots are mixed up in the roster, so its lines can't be read or set. The repair:</div>
+    <ul>${pv.steps.map(s=>'<li>'+esc(s)+'</li>').join('')}</ul>
+    <div class="sub">Only line-spot and dressed markers of these roster rows change (${pv.changes} values); no player changes team. Afterwards you can set the lines as usual. Nothing is written to disk until you press Save. ${pv.undoable?'Undo takes it back.':'Undo can\'t take this one back (the extra row lies outside the roster table\'s counted rows); Discard does, as long as you haven\'t saved.'}</div>
+    <div class="bar"><button class="primary" id="spGo">Repair</button><button id="mc">Cancel</button></div>`);
+  $('#mc').onclick=closeModal;
+  $('#spGo').onclick=async()=>{closeModal();
+    try{const r=await api('/api/lines/spots',{team,apply:true});opDone(r);if(after)after()}catch(e){say(e.message,'err')}};
 }
 async function lcCheck(){
   await lcInitLeagues();
@@ -210,7 +230,7 @@ async function lcRepair(n){
   };
   const blocks=L=>'<b>Forwards</b><div>'+show('F',L.F)+'</div><b>Defence (3 pairs)</b><div>'+show('D',L.D)+'</div><b>Goalies</b><div>'+show('G',L.G)+'</div>';
   modal(`<h3 style="margin-top:0">Repair ${esc(pv.name||('team #'+pv.team))} lines?</h3>
-    <div class="sub">This re-deals the team with the best available players by overall and position (12 forwards, 6 defencemen, 2 goalies). It fixes: ${pv.fixes.map(x=>esc(x)).join('; ')}. Nothing is written to disk until you press Save, and the change is one Undo away.</div>
+    <div class="sub">This re-deals the team with the best available players by overall and position (12 forwards, 6 defencemen, 2 goalies). It fixes: ${pv.fixes.map(x=>esc(x.replace(/\.$/,''))).join('; ')}. Nothing is written to disk until you press Save, and the change is one Undo away.</div>
     <div class="grid2"><div><b>Current lines</b>${blocks(pv.before)}</div><div><b>Lines after the repair</b>${blocks(pv.after)}</div></div>
     <div class="bar"><button class="primary" id="lcGo" title="Apply the repair">Apply</button><button id="mc">Cancel</button></div>`);
   $('#mc').onclick=closeModal;

@@ -50,7 +50,7 @@ class FakeDB:
             return self.players[i][0]
         raise AssertionError('unexpected player column %r' % tag)
 
-    def roster_row(self, i):
+    def roster_row(self, i, team0=None):     # same signature as rostermod.DB.roster_row
         return self.players[i][1]
 
 

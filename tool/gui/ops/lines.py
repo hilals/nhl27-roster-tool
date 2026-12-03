@@ -163,6 +163,16 @@ def lines_state(m, team_id):
         out['name'] = m.club_name(t0 + 1)
     return out
 
+def _readable_check(s):
+    """One lineup.check_team finding in plain words ('column EfuP held 2x' -> 'Line 2 centre is held by 2 players')."""
+    import re
+    g = re.match(r'column (\w+) held (\d+)x$', s)
+    if g:
+        n = int(g.group(2))
+        return '%s is held by %s' % (lineup.slot_name(g.group(1)), 'nobody' if n == 0 else '%d players' % n)
+    g = re.match(r'(\d+) dressed rows$', s)
+    return '%s players would be dressed instead of 20' % g.group(1) if g else s
+
 def set_lines(m, team_id, F, D, G, special=None):
     """Write F (12) / D (6) / G (2) as the team's dressed lineup plus any
     special lines (issue #10: `team_id` = an NHL tri code or a team number of
@@ -190,9 +200,22 @@ def set_lines(m, team_id, F, D, G, special=None):
             if G_(m.summary(i)['pos']) != grp: raise ValueError(_label(m, i) + ' is in the wrong group')
     if special:
         special = {k: [None if x in (None, '') else int(x) for x in v] for k, v in special.items() if k in lineup.MODE and k not in ('EVF', 'EVD')}
-    lineup.set_lineup(m, t0, F, D, G, log=lambda s: None, special=special)
-    bad = lineup.check_team(m, t0)
-    if bad: raise ValueError('lines would be inconsistent: ' + '; '.join(bad[:3]))
+    # Write, check, and on any failure put every byte back: a refused lineup must not leave half-written
+    # line spots in the open roster (it did: two failed Fix lines on OTT left 300 changed fields behind).
+    was = lineup.explain_unreadable(m, t0)
+    j = getattr(m.d, 'journal', None); mk = j.mark() if j is not None else None
+    snap = bytes(m.d.db) if mk is None else None
+    try:
+        lineup.set_lineup(m, t0, F, D, G, log=lambda s: None, special=special)
+        bad = lineup.check_team(m, t0)
+        if bad:
+            raise ValueError(("this team's line spots are mixed up in the roster, so its lines can't be set. " + was) if was else
+                             'the new lines would leave line spots mixed up: ' + '; '.join(_readable_check(b) for b in bad[:3]))
+    except Exception:
+        if mk is not None: j.rollback_to(mk)
+        else: m.d.db[:] = snap
+        m.d._maps = None
+        raise
     # str() on the NHL side: callers may pass a team number (the #11 repair
     # does) as well as a tri code, and the label is only ever used in strings
     label = str(team_id) if lg.key == 'nhl' else str(t0 + 1)

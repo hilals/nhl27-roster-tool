@@ -498,6 +498,17 @@ class H(BaseHTTPRequestHandler):
                             label='repair lines %s' % pv['team'],
                             players=[int(x) for x in after['F'] + after['D'] + after['G']])
                     return self.send(200, {**r, **status()})
+                if u.path == '/api/lines/spots':
+                    # Repair line spots: a team whose spot columns are mixed up. Without apply a preview
+                    # (no journal entry); with apply one journal entry, refused with the reason when it can't be done.
+                    team = b.get('team')
+                    pv = ops.spots_repair_preview(need(), team)
+                    if not b.get('apply'):
+                        return self.send(200, {**pv, **status()})
+                    if not pv['can_apply']:
+                        return self.send(400, {'error': "Can't repair the line spots of %s: %s" % (pv['name'] or team, pv['reason'])})
+                    r = jop(need(), 'lines', lambda: ops.spots_repair(need(), team), label='repair line spots %s' % (pv['name'] or team))
+                    return self.send(200, {**r, **status()})
                 if u.path == '/api/lines/repair-all':
                     league = b.get('league') or 'nhl'
                     r = jop(need(), 'lines', lambda: ops.lines_repair_all(need(), league),

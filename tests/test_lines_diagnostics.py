@@ -89,13 +89,50 @@ def test_no_goalie_on_the_lines_is_flagged_and_repaired():
     assert ops.lines_check(m, 'nhl')['with_issues'] == 0   # the re-deal re-dressed both goalies
 
 
+@pytest.mark.parametrize('with_journal', [True, False])
+def test_a_refused_lineup_leaves_the_roster_exactly_as_it_was(monkeypatch, with_journal):
+    """Two failed Fix lines on OTT (shipped roster) left 300 changed fields in the open roster. set_lines now
+    writes, checks, and puts every byte back when the check fails; the journal keeps no entry for it."""
+    import lineup
+    m = one(journal_=with_journal)
+    st = ops.lines_state(m, 1)['default']
+    F, D = list(st['F']), list(st['D'])
+    F[0], F[1] = F[1], F[0]                                   # a real change, so set_lineup writes something
+    before = bytes(m.d.db)
+    monkeypatch.setattr(lineup, 'check_team', lambda m_, t: ['column XvAa held 2x', '19 dressed rows'])
+    if with_journal: m.journal.begin('lines')
+    with pytest.raises(ValueError) as e:
+        ops.set_lines(m, 1, F, D, st['G'])
+    assert str(e.value) == ('the new lines would leave line spots mixed up: Line 1 left wing is held by 2 players; '
+                            '19 players would be dressed instead of 20')
+    assert bytes(m.d.db) == before
+    if with_journal: assert m.journal.commit() is None          # nothing left to record
+
+
+def test_fix_lines_failure_says_nothing_changed(monkeypatch):
+    m = one()
+    monkeypatch.setattr(ops.players, 'set_lines', lambda *a, **k: (_ for _ in ()).throw(ValueError('its line spots are mixed up')))
+    r = ops.autofix(m, '1')
+    assert r['fixed'] == [] and r['message'] == "Couldn't fix the lines of 1, so nothing was changed: its line spots are mixed up"
+
+
+def test_roster_key_0_is_a_player_not_an_empty_row():
+    """In the NHL 27 saves Jordan Staal (player 0) holds the roster row with ZBac key 0. The check read key 0 as
+    'no player': it reported him without a roster spot, his row as empty and one skater too few dressed."""
+    m = one()
+    m.d.put(m.d.E, m.d.ef, 0, 'XSWT', 0)       # roster row 0 now carries key 0 ...
+    m.d.put(m.d.L, m.d.lf, 0, 'vfEq', 0)       # ... which the first ZBac row binds to player 0, as in the real saves
+    assert ops.lines_check(m, 'nhl')['with_issues'] == 0
+
+
 def test_too_few_dressed_is_flagged_and_repaired():
     m = one()
     for r in range(4):
         m.d.put(m.d.E, m.d.ef, r, 'TOnD', 0)   # scratch four forwards
     t = team_of(ops.lines_check(m, 'nhl'), 1)
     sk = next(i for i in t['issues'] if i['kind'] == 'dressed_skaters')
-    assert '14 skaters dressed' in sk['message'] and 'should be 18' in sk['message']
+    assert sk['message'] == '14 skaters dressed for games, but a team needs 18.'
+    assert t['advice'].startswith('Repair lines re-deals')
     assert t['repair_offered'] is True
     assert ops.lines_repair_preview(m, 1)['can_apply'] is True
     ops.lines_repair(m, 1)

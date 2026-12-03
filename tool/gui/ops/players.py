@@ -149,15 +149,19 @@ def autofix(m, tri=None):
     """Re-deal the default lines on one team or on every team with line/roster issues."""
     if tri:
         done, failed = [], []
+        before = bytes(m.d.db)
         try:
             ls = lines_state(m, tri)['default']
             set_lines(m, tri, ls['F'], ls['D'], ls['G'])
             done.append(tri)
         except Exception as e:
             failed.append(f'{tri}: {e}')
+        if done and bytes(m.d.db) == before:
+            return {'fixed': [], 'failed': [], 'unchanged': True,
+                    'message': f"{tri}'s lines are already in order, so nothing was changed."}
         return {'fixed': done, 'failed': failed,
-                'message': (f'Lines re-dealt on {", ".join(done)}.' if done else 'Nothing to fix.') +
-                           (' Could not fix: ' + '; '.join(failed) if failed else '')}
+                'message': (f'Lines re-dealt on {tri}.' if done else
+                            f"Couldn't fix the lines of {tri}, so nothing was changed: " + '; '.join(f.split(': ', 1)[1] for f in failed))}
     from .linescheck import lines_repair_all
     r = lines_repair_all(m, 'nhl')
     done = list(r.get('fixed', []))
@@ -171,8 +175,8 @@ def autofix(m, tri=None):
             except Exception as e:
                 failed.append(f"{t['team']}: {e}")
     return {'fixed': done, 'failed': failed,
-            'message': (f'Lines re-dealt on {", ".join(done)}.' if done else 'Nothing to fix.') +
-                       (' Could not fix: ' + '; '.join(failed) if failed else '')}
+            'message': (f'Lines re-dealt on {", ".join(done)}.' if done else ('No team could be fixed.' if failed else 'Nothing to fix.')) +
+                       (" Couldn't fix (left unchanged): " + '; '.join(failed) if failed else '')}
 
 def _park_text(l):
     """plain-English version of one line printed by roster_review.run"""

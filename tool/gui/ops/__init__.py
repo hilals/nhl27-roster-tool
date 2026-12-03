@@ -9,7 +9,7 @@ sync_ops, bulk, patches, package, offseason.
 from . import common, players, portraits, transfers, lines, linescheck, sync_ops, bulk, patches, package, offseason
 from .common import _label
 from .lines import lines_state, set_lines, SLOT_LABELS
-from .linescheck import lines_check, lines_repair_preview, lines_repair, lines_repair_all
+from .linescheck import lines_check, lines_repair_preview, lines_repair, lines_repair_all, spots_repair_preview, spots_repair
 from .players import create, create_free_agent, release, autofix, park, export_csv, import_csv
 from .portraits import (portrait_info, portrait_png, portrait_set, portrait_remove,
                         _validate_portrait_dds, _lib_resolve,
@@ -36,7 +36,7 @@ __all__ = [
     'trade', 'replace',
     'move_to', 'move_preview', 'plan_move',
     'lines_state', 'set_lines', 'SLOT_LABELS',
-    'lines_check', 'lines_repair_preview', 'lines_repair', 'lines_repair_all',
+    'lines_check', 'lines_repair_preview', 'lines_repair', 'lines_repair_all', 'spots_repair_preview', 'spots_repair',
     'refresh_real_rosters', 'real_rosters', 'realcheck', 'create_missing', 'apply_moves',
     'dfo_preview', 'dfo_team', 'dfo_apply', 'ahl_preview', 'ahl_apply', 'API_TXT', 'HANDS_JSON',
     'sync_source_info', 'sync_preview', 'sync_apply', 'sync_link_search',

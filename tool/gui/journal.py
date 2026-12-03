@@ -11,6 +11,22 @@ save can be inspected or reverted.
 import time
 
 
+def _net(fields):
+    """The net change of one entry: writes to the same field are merged (first old value, last new value) and fields
+    that end where they started are dropped. A lineup re-deal clears every line marker and sets it again; without this
+    an unchanged lineup showed up as 228 pending changes. Raw byte-slice notes are kept as they are."""
+    out = []; at = {}
+    for f in fields:
+        if f['raw']:
+            out.append(f); continue
+        k = (f['table'], f['row'], f['field'])
+        if k in at:
+            at[k]['new'] = f['new']
+        else:
+            g = dict(f); at[k] = g; out.append(g)
+    return [f for f in out if f['raw'] or f['old'] != f['new']]
+
+
 class Journal:
     def __init__(self, d, model=None):
         self.d = d
@@ -38,11 +54,32 @@ class Journal:
         self._cur['fields'].append({'table': table, 'row': row, 'field': field,
                                     'old': old, 'new': new, 'raw': raw, 'off': off, 'n': n})
 
+    def mark(self):
+        """Position in the open entry (None when no entry is open), for rollback_to."""
+        return len(self._cur['fields']) if self._cur is not None else None
+
+    def rollback_to(self, mark):
+        """Undo and forget the open entry's writes made after `mark`: a step that failed its own
+        check (set_lines) leaves the roster exactly as it was. False when there is nothing to do."""
+        if self._cur is None or mark is None:
+            return False
+        cur = self._cur
+        tail = cur['fields'][mark:]
+        self._cur = None                  # replay without noting the writes again
+        try:
+            self._replay({'fields': tail}, False)
+        finally:
+            self._cur = cur
+        del cur['fields'][mark:]
+        return True
+
     def commit(self, label=None, players=None):
         """Close the open entry (one per user action). Returns the entry, or None
         when nothing changed."""
         cur = self._cur
         self._cur = None
+        if cur is not None:
+            cur['fields'] = _net(cur['fields'])
         if cur is None or not cur['fields']:
             return None
         if label:

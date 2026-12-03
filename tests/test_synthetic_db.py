@@ -21,6 +21,7 @@ class StubModel:
 
     def __init__(self, d):
         self.d = d
+        self.names = [('P', str(i)) for i in range(d.P.n)]   # explain_unreadable names the players on a doubled spot
 
     def summary(self, i):
         raise AssertionError('m.summary must not be needed for a clean line round-trip')
@@ -131,11 +132,12 @@ def test_read_fails_when_visible_column_unheld_or_doubled():
     blob, d = fresh(); m = StubModel(d)
     _clear_tag(d, 0, tag)                                   # held by nobody
     assert lineup.read_lines(m, 0) is None
-    assert tag in lineup.explain_unreadable(m, 0) and 'nobody' in lineup.explain_unreadable(m, 0)
+    assert lineup.explain_unreadable(m, 0) == '1 line spot is held by nobody, so the game has no player there: Line 1 left wing'
     blob, d = fresh(); m = StubModel(d)
     d.put(d.E, d.ef, 20, tag, 1)                           # now held by two rows
     assert lineup.read_lines(m, 0) is None
-    assert 'held by 2 players' in lineup.explain_unreadable(m, 0)
+    why = lineup.explain_unreadable(m, 0)
+    assert why.startswith('1 line spot is held by two or more players at once: Line 1 left wing (') and ' and ' in why
     blob, d = fresh(); m = StubModel(d)
     _clear_tag(d, 0, lineup.G_TAGS[0])                      # missing goalie holder
     assert lineup.read_lines(m, 0) is None

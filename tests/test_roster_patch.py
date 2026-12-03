@@ -43,7 +43,7 @@ class _FakeDB:
     def get(self, T, f, r, col):
         return 1  # every roster row the fake returns is occupied
 
-    def roster_row(self, i):
+    def roster_row(self, i, team0=None):     # same signature as rostermod.DB.roster_row
         return self._rows.get(i, [])
 
 
