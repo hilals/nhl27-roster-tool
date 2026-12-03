@@ -7,7 +7,7 @@ You are helping build a **local NHL 27 roster editor** (PS5 saves, played on PC 
 1. **Never touch the user's Main roster slot (RC0 = `RosterCustom0`)** in tests or experiments. Use the test slot RC1 (`RosterCustom1`) only, or temp copies.
 2. **Never commit EA data**: no save files, no `.dds` portraits, no player ratings/names dumped from the game, no scraped datasets without an explicit OK in the issue. Check `DATA_POLICY.md` (05).
 3. **Never write to the save without a backup first.** All write paths must go through the existing backup helper in `tool/gui/model.py`.
-4. **Do not change the path/writable logic** (`model.configure`, `LEGACY_WRITABLE/PROTECTED`) unless the issue says so.
+4. **Do not change the path/writable logic** (`model.configure`, `MAIN_SLOT`, `WRITABLE/PROTECTED`) unless the issue says so.
 5. **Do not modify the emulator or its launcher** (Faceoff, `D:\Games\PS5\NHL 27\Faceoff-v0.40.0`) in this repo's issues.
 6. **No new heavy dependencies.** Python stdlib plus what `run_gui.bat` already installs (`lz4`, `xxhash`). Frontend: plain HTML/CSS/ES modules. No npm, no CDN, no framework.
 7. **No network calls in tests.** Use recorded fixtures.

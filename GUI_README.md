@@ -21,7 +21,7 @@ Either way, close the old copy first (the black window, or `taskkill /F /IM pyth
 ## Safety
 - Nothing is written until you press Save. "Discard" reloads the roster from disk.
 - Every save and every "Copy" makes a backup first. There is no permanent delete on purpose: the Backups section in Tools can move backups to the Windows Recycle Bin (you can still restore them from there), and to go back to an older roster you restore its backup (Copy... -> pick a backup).
-- Which rosters can be saved to: without a `config.json`, only Custom Roster 2 (`RosterCustom1`). If you picked the folder in the editor, every custom roster found may be saved to. To limit that, add `"writable": ["RosterCustom1"]` to `config.json`.
+- Which rosters can be saved to: every custom roster found (a backup is made first, and your main roster, Custom Roster 1, asks twice). To limit that, add for example `"writable": ["RosterCustom1", "RosterCustom2"]` to `config.json`.
 - Try changes in a spare roster slot first; the tool author has not been able to confirm everything in game.
 
 ## Review changes

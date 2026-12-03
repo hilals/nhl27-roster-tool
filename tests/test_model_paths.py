@@ -99,13 +99,18 @@ def test_configure_invalid_path_returns_not_ok(model_state, tmp_path):
     assert model.WRITABLE == []
 
 
-def test_writable_defaults_to_legacy_list(model_state, tmp_path, slot_tree):
+def test_writable_defaults_to_every_slot_with_the_main_one_labelled(model_state, tmp_path):
+    """Without a config every roster is offered in Save to (the user had only Custom Roster 2); the main roster keeps its
+    label, and saving into it still asks twice (server, issue #30; test_backups)."""
+    saves = tmp_path / "Faceoff" / "_SaveData" / model.TITLE_ID
+    for n in ("RosterCustom0", "RosterCustom1", "RosterCustom2"):
+        (saves / n).mkdir(parents=True); (saves / n / "DATA").write_bytes(b"")
     model.CONFIG = str(tmp_path / "no-config.json")  # absent file: no remembered folder, no writable list
-    info = model.configure(str(slot_tree["saves"]))
+    info = model.configure(str(tmp_path / "Faceoff"))
     assert info["ok"] is True
-    assert model.WRITABLE == list(model.LEGACY_WRITABLE)
-    assert model.PROTECTED == dict(model.LEGACY_PROTECTED)
-    assert model.PROTECTED, "legacy protected list must not be empty"
+    assert model.WRITABLE == ["RosterCustom0", "RosterCustom1", "RosterCustom2"]
+    assert model.PROTECTED == {"RosterCustom0": "your main roster"}
+    assert info["writable"] == model.WRITABLE
 
 
 def test_writable_all_slots_when_saves_in_config(model_state, tmp_path, slot_tree):
