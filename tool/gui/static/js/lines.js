@@ -120,6 +120,7 @@ function lcRender(){
       +t.issues.map(lcIssueHtml).join('')
       +(t.advice?'<div class="lcAdv"><b>What to do:</b> '+esc(t.advice)+'</div>':'');
     if(L.line_editable&&t.repair_offered)h+='<div class="bar" style="margin-top:6px"><button class="primary lcFix" data-n="'+t.number+'" title="Re-deal this team\'s lines with the best available players (a preview first)">Repair lines</button></div>';
+    if(L.line_editable&&t.spots_repair)h+='<div class="bar" style="margin-top:6px"><button class="primary lcSpots" data-n="'+t.number+'" title="Put this team\'s line spots back in order (a preview first)">Repair line spots</button></div>';
     h+='</div>';
   }
   out.innerHTML=h;
@@ -140,6 +141,21 @@ function lcRender(){
     setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   });
   out.querySelectorAll('.lcFix').forEach(b=>b.addEventListener('click',()=>lcRepair(+b.dataset.n)));
+  out.querySelectorAll('.lcSpots').forEach(b=>b.addEventListener('click',()=>repairSpots(+b.dataset.n,lcCheck)));
+}
+// Repair line spots (a team whose spot columns are mixed up): preview, then apply as one undoable change.
+async function repairSpots(team,after){
+  let pv;
+  try{pv=await api('/api/lines/spots',{team})}catch(e){return say(e.message,'err')}
+  if(!pv.can_apply)return say("Can't repair the line spots of "+(pv.name||team)+': '+pv.reason,'warn');
+  modal(`<h3 style="margin-top:0">Repair the line spots of ${esc(pv.name||('team #'+pv.team))}?</h3>
+    <div class="sub">This team's line spots are mixed up in the roster, so its lines can't be read or set. The repair:</div>
+    <ul>${pv.steps.map(s=>'<li>'+esc(s)+'</li>').join('')}</ul>
+    <div class="sub">Only line-spot and dressed markers of these roster rows change (${pv.changes} values); no player changes team. Afterwards you can set the lines as usual. Nothing is written to disk until you press Save. ${pv.undoable?'Undo takes it back.':'Undo can\'t take this one back (the extra row lies outside the roster table\'s counted rows); Discard does, as long as you haven\'t saved.'}</div>
+    <div class="bar"><button class="primary" id="spGo">Repair</button><button id="mc">Cancel</button></div>`);
+  $('#mc').onclick=closeModal;
+  $('#spGo').onclick=async()=>{closeModal();
+    try{const r=await api('/api/lines/spots',{team,apply:true});opDone(r);if(after)after()}catch(e){say(e.message,'err')}};
 }
 async function lcCheck(){
   await lcInitLeagues();

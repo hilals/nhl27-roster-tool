@@ -47,13 +47,16 @@ def _and(names):
     names = list(names)
     return names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
 
-def _advice(issues, offered, editable):
-    """What the user can do about a team's problems, in one sentence."""
+def _advice(issues, offered, editable, spots=None):
+    """What the user can do about a team's problems, in one sentence. spots = the Repair line spots plan, if any."""
     if not issues: return ''
     kinds = {i['kind'] for i in issues}
     if 'unreadable' in kinds:
-        return ("The editor can't repair this team: its line spots are mixed up, so its lines can't be read or set "
-                "(setting its lines by hand or from Daily Faceoff is refused too).")
+        if spots and spots['ok']:
+            return ('Repair line spots fixes this: ' + ' '.join(spots['steps']) +
+                    ' After that the lines can be set again (Fix lines, Edit lines, Daily Faceoff).')
+        return ("The editor can't repair this team's line spots automatically: " + (spots['reason'] if spots else 'unknown layout') +
+                '. Until they are repaired its lines can\'t be set.')
     if offered:
         s = 'Repair lines re-deals the lines with the best players on the team by overall and position.'
         if 'norow' in kinds:
@@ -218,9 +221,11 @@ def lines_check(m, league_key):
     out = []
     for t0 in sorted(set(players_by) | set(rows_by)):
         issues, offered = _check_team(m, t0, rules, players_by.get(t0, ()), rows_by.get(t0, ()))
+        spots = _spot_plan(m, t0) if rules is not None and any(i['kind'] == 'unreadable' for i in issues) else None
         out.append({'team': str(t0 + 1), 'number': t0 + 1, 'name': m.club_name(t0 + 1),
                     'issues': issues, 'repair_offered': offered, 'ok': not issues,
-                    'advice': _advice(issues, offered, rules is not None)})
+                    'spots_repair': bool(spots and spots['ok']),
+                    'advice': _advice(issues, offered, rules is not None, spots)})
     return {'league': league_key, 'league_name': lg.name, 'line_editable': rules is not None,
             'teams': out, 'teams_checked': len(out),
             'with_issues': sum(1 for t in out if t['issues'])}
@@ -317,6 +322,135 @@ def lines_repair(m, team_id):
     return {'message': msg, 'backup': backup,
             'lines': {'F': [int(x) for x in auto['F']], 'D': [int(x) for x in auto['D']],
                       'G': [int(x) for x in auto['G']]}}
+
+
+# ---- Repair line spots: a team whose spot columns are mixed up (lineup.bad_columns), so no lineup can be read or set.
+# Two shapes are repaired; anything else is refused with the reason (nothing is guessed):
+#   - every doubled spot has one roster row in common, and that row's player is not on the team (or the row is empty):
+#     that row gives the doubled spots up and leaves the dressed lineup; each spot keeps its other holder.
+#     (OTT and UTA in the shipped NHL 27 roster: Rasmus Ekstrom's row, an empty row.)
+#   - the spots nobody holds are one player's set (exactly one even-strength or goalie spot among them): they go to the
+#     best player of that position group on the team who has a roster row but no line spot, who is dressed.
+#     (ANA in the shipped roster: the line 2 centre set goes to James Hamblin.)
+# Only the one-bit spot columns and the dressed bit of those rows are written; no row is moved, added or removed.
+
+def _spot_plan(m, t0):
+    """-> {'ok', 'reason', 'steps': [sentence], 'writes': [(row, tag, value)], 'players': [ids]} for team block t0."""
+    d = m.d; tm = lineup.Team(m, t0); on = tm.on
+    bad = lineup.bad_columns(tm)
+    out = {'ok': False, 'reason': '', 'steps': [], 'writes': [], 'players': []}
+    if not bad:
+        out['reason'] = "this team's line spots are fine; nothing to repair"
+        return out
+    held = lineup._held(tm); rows = tm.rows()
+    who = lineup._row_players(m, rows)
+    mine = lambda r: who.get(r) is not None and d.player_get(who[r], 'dXSB') == t0 + 1
+    label = lambda r: ('%s %s' % m.names[who[r]]) if who.get(r) is not None else None
+    dressed = {r for r in rows if tm.g(r, on)}
+    dup = [b for b in lineup.ALL_TAGS if bad.get(b, 1) > 1]
+    none = [b for b in lineup.ALL_TAGS if b in bad and bad[b] == 0]
+    if dup:
+        import collections
+        cnt = collections.Counter(r for b in dup for r in held[b])
+        common = [r for r, n in cnt.items() if n == len(dup)]       # rows in every doubled pair (two when one set was copied)
+        if not common or any(bad[b] != 2 for b in dup):
+            out['reason'] = ('the doubled line spots do not all come from one extra roster row, so the editor cannot tell '
+                             'which holder of each spot to keep')
+            return out
+        extra = [r for r in common if not mine(r)]
+        if not extra:
+            out['reason'] = ('every doubled line spot is also held by %s, who plays for this team, so the editor cannot tell '
+                             'whose spots they are' % label(common[0]))
+            return out
+        if len(extra) > 1:
+            out['reason'] = 'the doubled line spots come from more than one extra roster row, so the editor cannot tell which to clear'
+            return out
+        r0 = extra[0]
+        out['writes'] += [(r0, b, 0) for b in dup]
+        rest = [b for b in tm.flags(r0) if b in lineup.ALL_TAGS and b not in dup]
+        whose = ("%s's roster row (he plays for %s)" % (label(r0), _team_label(m, d.player_get(who[r0], 'dXSB')))
+                 if who.get(r0) is not None else 'an empty roster row')
+        s = 'Take the %d doubled line spots away from %s; each spot stays with its other player.' % (len(dup), whose)
+        if r0 in dressed and not rest:
+            out['writes'].append((r0, on, 0)); dressed.discard(r0)
+            s += ' That row also leaves the dressed lineup.'
+        out['steps'].append(s)
+        if who.get(r0) is not None: out['players'].append(who[r0])
+    if none:
+        ev = [b for b in none if b in lineup.F_TAGS or b in lineup.D_TAGS or b in lineup.G_TAGS]
+        if len(ev) != 1:
+            out['reason'] = ('the %d line spots nobody holds are not one player\'s set (%d even-strength or goalie spots among them), '
+                             'so the editor cannot tell who should get them' % (len(none), len(ev)))
+            return out
+        g = 'F' if ev[0] in lineup.F_TAGS else ('D' if ev[0] in lineup.D_TAGS else 'G')
+        taken = {r for r, *_ in out['writes']}
+        free = [r for r in rows if mine(r) and r not in taken and lineup.group(m.summary(who[r])['pos']) == g
+                and not [b for b in tm.flags(r) if b in lineup.ALL_TAGS]]
+        if not free:
+            out['reason'] = ('nobody holds %s and its %d related spots, and no %s on the team has a roster spot without a line spot '
+                             'to take them' % (lineup.slot_name(ev[0]), len(none) - 1, {'F': 'forward', 'D': 'defenceman', 'G': 'goalie'}[g]))
+            return out
+        r1 = max(free, key=lambda r: m.summary(who[r]).get('ovr', 0))
+        s1 = m.summary(who[r1])
+        out['writes'] += [(r1, b, 1) for b in none]
+        s = 'Give the %d line spots nobody holds (%s and its related spots) to %s (%s %s), who has a roster spot but no line spot' % (
+            len(none), lineup.slot_name(ev[0]), label(r1), s1['pos'], s1.get('ovr'))
+        if r1 not in dressed:
+            out['writes'].append((r1, on, 1)); dressed.add(r1); s += ', and dress him'
+        out['steps'].append(s + '.')
+        out['players'].append(who[r1])
+    if len(dressed) != 20:
+        out['reason'] = 'after the repair %d players would be dressed instead of 20' % len(dressed)
+        return out
+    out['ok'] = True
+    return out
+
+def _team_label(m, number):
+    """NHL tri code, the club name of any other team, or 'the free agents'."""
+    import sync
+    if number == 0: return 'the free agents'
+    if 1 <= number <= 32: return sync.TEAM_NAME.get(number - 1, 'team %d' % number)
+    return m.club_name(number) or 'team %d' % number
+
+def spots_repair_preview(m, team_id):
+    """What Repair line spots would do for one team, without writing anything."""
+    t0, lg = resolve_team(team_id)
+    p = _spot_plan(m, t0)
+    # the journal can undo writes to rows that existed at load time; Ottawa's and Utah's extra rows lie past the
+    # table's record count, so that change can only be cleared with Discard (journal.commit marks it so)
+    loaded = getattr(getattr(m.d, 'journal', None), '_loaded', {}).get('eGlu', m.d.E.rec_cnt)
+    return {'team': t0 + 1, 'name': m.club_name(t0 + 1), 'can_apply': p['ok'], 'steps': p['steps'],
+            'reason': p['reason'], 'changes': len(p['writes']),
+            'undoable': all(r < loaded for r, _, _ in p['writes'])}
+
+def spots_repair(m, team_id):
+    """Repair one team's mixed-up line spots (see _spot_plan). Writes, then checks that the spots are readable again and
+    20 players are dressed; on any failure every write is put back and the reason is raised."""
+    t0, lg = resolve_team(team_id)
+    p = _spot_plan(m, t0)
+    if not p['ok']:
+        raise ValueError("can't repair the line spots: " + p['reason'])
+    tm = lineup.Team(m, t0); d = m.d
+    j = getattr(d, 'journal', None); mk = j.mark() if j is not None else None
+    snap = bytes(d.db) if mk is None else None
+    try:
+        for r, tag, v in p['writes']:
+            tm.p(r, tag, v)
+        d._maps = None
+        bad = lineup.check_team(m, t0)
+        if bad:
+            raise ValueError("the repair didn't leave the line spots in order, so nothing was changed")
+    except Exception:
+        if mk is not None: j.rollback_to(mk)
+        else: d.db[:] = snap
+        d._maps = None
+        raise
+    from .common import _mark
+    if p['players']:
+        _mark(m, p['players'], 'Spots %s' % (t0 + 1), 'line spots repaired')
+    name = m.club_name(t0 + 1) or 'team %d' % (t0 + 1)
+    return {'message': 'Line spots of %s repaired: ' % name + ' '.join(p['steps']) + ' Its lines can be set again.',
+            'steps': p['steps']}
 
 
 def lines_repair_all(m, league_key='nhl'):
