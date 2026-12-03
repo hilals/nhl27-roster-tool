@@ -18,7 +18,10 @@ class Matcher:
             f, l = m.names[i]
             if f or l: self.by[norm(l)].append(i)
     def find(self, full, grp, tri):
-        """-> player id or None. grp F/D/G; prefers players of that group, then on `tri`, then higher overall."""
+        """-> player id or None. grp F/D/G; prefers players of that group, then the exact name, then on `tri`, then
+        higher overall. The exact name comes before the team and overall: "Andre Lee" also accepts Anders Lee (same
+        first three letters, the Matt / Matthew rule), and the better-rated Anders used to win, so the real Andre Lee
+        (on the Kings' farm team) was reported missing although he is in the game."""
         parts = full.split(); t0 = sync.TRI_TEAM0[tri] + 1
         cands = []
         for k in range(1, len(parts)):                     # try every split of first/last name
@@ -32,9 +35,11 @@ class Matcher:
             last = norm(parts[-1]); on_team = [i for i in self.by.get(last, []) if self.d.player_get(i, 'dXSB') == t0]
             if len(on_team) == 1: cands = on_team
         if not cands: return None
+        want = norm(full)
         def key(i):
             s = self.m.summary(i)
-            return (lineup.group(s['pos']) != grp, self.d.player_get(i, 'dXSB') != t0, -s.get('ovr', 0))
+            return (lineup.group(s['pos']) != grp, norm(' '.join(self.m.names[i])) != want,
+                    self.d.player_get(i, 'dXSB') != t0, -s.get('ovr', 0))
         cands.sort(key=key); return cands[0]
 
 if __name__ == '__main__':
