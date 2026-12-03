@@ -4,6 +4,7 @@ import sync, eaattr
 from .common import TOOL, G_, _label, _has_row
 from .lines import lines_state, set_lines
 from .transfers import trade, replace, _bump_in, _set_owner, _went, move_to
+from . import numbers
 
 _ctx = {}
 def _ahl(m):
@@ -82,14 +83,20 @@ def realcheck(m, refresh=True):
             if i is not None and (i not in claims or (exact and not claims[i][1])):
                 claims[i] = (len(recs) - 1, exact)
     injured, inj_warn = dailyfaceoff.injured_by_team(refresh=False)
-    m._real = {}; m._injured = set()
+    m._real = {}; m._real_num = {}; m._injured = set()
     for k, (tri, rec, name, pos, i) in enumerate(recs):
         if i is not None and claims[i][0] != k:
             i = None                                    # another real player has the better claim on that game player
         if i is None: out.append({'team': tri, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': 'not in the game', 'status': 'missing', 'kind': 'missing'}); continue
         m._real[i] = tri
+        if _num(rec): m._real_num[i] = _num(rec)
         if norm(name) in injured.get(tri, ()): m._injured.add(i)
         T1 = sync.TRI_TEAM0[tri] + 1; cur_t = d.player_get(i, 'dXSB')
+        if cur_t == T1 and _num(rec) and d.player_get(i, 'sVRt') != _num(rec):
+            # on the right team with another number (Larkin wears 89 for MTL; the game still had his old 71)
+            out.append({'team': tri, 'id': i, 'name': name, 'pos': pos, 'api_id': rec[0], 'status': 'number', 'kind': 'number',
+                        'number': _num(rec), 'game_number': d.player_get(i, 'sVRt'),
+                        'where': '%s, wears #%d (real: #%d)' % (tri, d.player_get(i, 'sVRt'), _num(rec))})
         if cur_t != T1:
             s = m.summary(i); cur = (s['team'] or s.get('club') or 'free agent') + ((' (%s farm team)' if 37 <= cur_t <= 68 else ' (property of %s)') % s['parent'] if s.get('parent') else '')
             parked = cur_t > 32 and d.player_get(i, 'dbBW') == T1      # on the affiliate of his real team: the game's NHL team has no free roster row for him
@@ -100,17 +107,41 @@ def realcheck(m, refresh=True):
     return {'checked': n, 'not_on_team': out, 'injured': len(m._injured), **info}
 
 
+def _num(rec):
+    """The real jersey number of an NHL list record, or None (missing or outside 1-99)."""
+    try: n = int(rec[3])
+    except (TypeError, ValueError, IndexError): return None
+    return n if numbers.FIRST <= n <= numbers.LAST else None
+
+
+def _settle_real(m, teams, want_ids, newcomers=()):
+    """Give the players in `want_ids` their real NHL number on their current NHL team and keep every number on the
+    `teams` unique (numbers.settle). -> log lines."""
+    d = m.d; real_num = getattr(m, '_real_num', {}) or {}; log = []
+    for t in sorted(set(teams)):
+        if not t: continue
+        want = {p: real_num[p] for p in want_ids if p in real_num and d.player_get(p, 'dXSB') == t and 1 <= t <= 32}
+        ch = numbers.settle(m, t, want=want, real=real_num, newcomers=newcomers)
+        log += numbers.describe(m, ch, numbers.team_label(m, t))
+    return log
+
+
 
 def apply_moves(m, ids):
     """Move the selected players (from the real-roster check) to their real NHL team. Each one swaps places with a player of the same position group
     on that team who does not belong there (preferably the one whose real team is the mover's current team, so both end up right). Nothing is saved."""
     if getattr(m, '_real', None) is None: realcheck(m, refresh=False)
     real = m._real; d = m.d; sel = [int(x) for x in ids]; log = []; failed = []; done = 0
+    team0 = [d.player_get(p, 'dXSB') for p in range(d.P.n)]      # who changed team, for the numbers afterwards
+    real_num = getattr(m, '_real_num', {}) or {}; renum = 0
     for x in sel:
         lab = _label(m, x); tri = real.get(x)
         if not tri: failed.append(lab + ': not matched to a real NHL team'); continue
         T = sync.TRI_TEAM0[tri] + 1; C = d.player_get(x, 'dXSB')
-        if C == T: log.append('%s: already on %s by now, nothing to do.' % (lab, tri)); continue
+        if C == T:
+            if x in real_num and d.player_get(x, 'sVRt') != real_num[x]: renum += 1     # number only: set below
+            else: log.append('%s: already on %s by now, nothing to do.' % (lab, tri))
+            continue
         g = G_(m.summary(x)['pos']); cur_tri = sync.TEAM_NAME.get(C - 1) if 1 <= C <= 32 else None; near = m.summary(x).get('ovr', 60)
         cands = []
         for p in range(d.P.n):
@@ -133,7 +164,12 @@ def apply_moves(m, ids):
         log.append('%s: %s, swapped with %s: %s.%s' % (lab, _went(m, A, x, C), _label(m, y), _went(m, A, y, ty),
                                                         " Each took the other's line spot." if swap else ''))
     d._maps = None
-    return {'moved': done, 'lines': log, 'failed': failed}
+    # numbers: the selected players wear their real NHL number; anyone who changed team keeps his number unless it is
+    # taken there, then he gives way (a player already on the team keeps his)
+    moved = [p for p in range(d.P.n) if d.player_get(p, 'dXSB') != team0[p]]
+    nlog = _settle_real(m, [d.player_get(p, 'dXSB') for p in moved + sel], sel, newcomers=set(moved))
+    if nlog: log.append('Numbers: ' + '; '.join(nlog) + '.')
+    return {'moved': done, 'renumbered': renum, 'lines': log, 'failed': failed}
 
 
 def _ea_table():
@@ -198,7 +234,12 @@ def create_missing(m, api_ids):
         try: newp, msg = create(m, spec)
         except Exception as e: failed.append('%s: %s' % (name, e)); continue
         real[newp] = tri; protected.add(newp); done += 1
-        log.append('%s created on %s (%s, overall %d%s). %s' % (name, where, pos, ovr, '' if eo else ', estimated', msg))
+        if _num(r):
+            if getattr(m, '_real_num', None) is None: m._real_num = {}
+            m._real_num[newp] = _num(r)
+        nlog = _settle_real(m, [d.player_get(newp, 'dXSB'), d.player_get(out, 'dXSB')], [newp], newcomers={newp, out})
+        log.append('%s created on %s (%s, overall %d%s). %s%s' % (name, where, pos, ovr, '' if eo else ', estimated', msg,
+                                                                   (' Numbers: ' + '; '.join(nlog) + '.') if nlog else ''))
     d._maps = None
     return {'created': done, 'lines': log, 'failed': failed}
 

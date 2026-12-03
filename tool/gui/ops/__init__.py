@@ -3,10 +3,10 @@ All of them work on the open Model in memory (like edits); nothing is written un
 
 The package re-exports every public name of the old single ops.py, so `import ops` and
 `ops.<name>` keep working unchanged (server.py needed no modification). Submodules:
-common (bootstrap + shared helpers), players, portraits, transfers, lines, linescheck,
+common (bootstrap + shared helpers), numbers (jersey numbers), players, portraits, transfers, lines, linescheck,
 sync_ops, bulk, patches, package, offseason.
 """
-from . import common, players, portraits, transfers, lines, linescheck, sync_ops, bulk, patches, package, offseason
+from . import common, numbers, players, portraits, transfers, lines, linescheck, sync_ops, bulk, patches, package, offseason
 from .common import _label
 from .lines import lines_state, set_lines, SLOT_LABELS
 from .linescheck import lines_check, lines_repair_preview, lines_repair, lines_repair_all, spots_repair_preview, spots_repair

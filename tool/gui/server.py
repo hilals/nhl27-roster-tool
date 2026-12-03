@@ -468,11 +468,12 @@ class H(BaseHTTPRequestHandler):
                     r = jop(m, kind, lambda: ops.bulk_edit(m, op, ids, p), players=list(ids))
                     return self.send(200, {**r, **status()})
                 if u.path == '/api/trade':
-                    msg = jop(need(), 'trade', lambda: ops.trade(need(), int(b['a']), int(b['b'])),
+                    # issue 13: no two players on a team share a number, so a newcomer whose number is taken gets a free one
+                    msg = jop(need(), 'trade', lambda: ops.numbers.with_note(need(), lambda: ops.trade(need(), int(b['a']), int(b['b']))),
                               players=[int(b['a']), int(b['b'])])
                     return self.send(200, {'message': msg, **status()})
                 if u.path == '/api/replace':
-                    msg = jop(need(), 'replace', lambda: ops.replace(need(), int(b['out']), int(b['in'])),
+                    msg = jop(need(), 'replace', lambda: ops.numbers.with_note(need(), lambda: ops.replace(need(), int(b['out']), int(b['in']))),
                               players=[int(b['out']), int(b['in'])])
                     return self.send(200, {'message': msg, **status()})
                 if u.path == '/api/create':
@@ -561,7 +562,7 @@ class H(BaseHTTPRequestHandler):
                     # players list is auto-mapped - both the mover's and the
                     # displaced player's records change
                     tn = _move_target(b.get('target'))
-                    msg = jop(need(), 'move', lambda: ops.move_to(need(), int(b['id']), tn))
+                    msg = jop(need(), 'move', lambda: ops.numbers.with_note(need(), lambda: ops.move_to(need(), int(b['id']), tn)))
                     return self.send(200, {'message': msg, **status()})
                 if u.path == '/api/rosterspot':
                     # Give a roster spot: {id} lists who could go down, {id, down} previews (no journal entry),
