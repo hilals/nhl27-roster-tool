@@ -77,8 +77,9 @@ def test_doubled_spots_from_a_row_of_another_teams_player_are_taken_off_that_row
     assert not readable(m)
     pv = ops.spots_repair_preview(m, 1)
     assert pv['can_apply'] and pv['changes'] == len(copy)
-    assert pv['steps'] == ["Take the %d doubled line spots away from %s %s's roster row (he plays for %s); each spot stays "
-                           "with its other player." % ((len(copy),) + tuple(m.names[21]) + (ops.linescheck._team_label(m, 3),))]
+    team = m.club_name(1)
+    assert pv['steps'] == ["%s %s's roster row (he plays for %s) has a leftover copy of %d of %s's line spots. The repair removes "
+                           "the copy; %s's players keep their spots." % (tuple(m.names[21]) + (ops.linescheck._team_label(m, 3), len(copy), team, team))]
     apply(m)
     assert readable(m) and spot_flags(m, 21) == [] and spot_flags(m, 1) and spot_flags(m, 2)
 
@@ -91,7 +92,8 @@ def test_doubled_spots_from_an_empty_dressed_row_also_undress_it():
     put(m, 21, 'XSWT', 999999)                           # a key no player has: an empty row
     pv = ops.spots_repair_preview(m, 1)
     assert pv['can_apply'] and pv['changes'] == len(copy) + 1
-    assert 'from an empty roster row' in pv['steps'][0] and pv['steps'][0].endswith('That row also leaves the dressed lineup.')
+    assert pv['steps'][0].startswith('An empty roster row has a leftover copy of %d of ' % len(copy))
+    assert 'The repair removes the copy and takes that row out of the dressed lineup; ' in pv['steps'][0]
     apply(m)
     assert readable(m)
 

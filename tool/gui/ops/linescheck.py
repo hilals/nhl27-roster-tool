@@ -369,11 +369,13 @@ def _spot_plan(m, t0):
         out['writes'] += [(r0, b, 0) for b in dup]
         rest = [b for b in tm.flags(r0) if b in lineup.ALL_TAGS and b not in dup]
         whose = ("%s's roster row (he plays for %s)" % (label(r0), _team_label(m, d.player_get(who[r0], 'dXSB')))
-                 if who.get(r0) is not None else 'an empty roster row')
-        s = 'Take the %d doubled line spots away from %s; each spot stays with its other player.' % (len(dup), whose)
+                 if who.get(r0) is not None else 'An empty roster row')
+        team = m.club_name(t0 + 1) or 'this team'
+        s = '%s has a leftover copy of %d of %s\'s line spots. The repair removes the copy' % (whose, len(dup), team)
         if r0 in dressed and not rest:
             out['writes'].append((r0, on, 0)); dressed.discard(r0)
-            s += ' That row also leaves the dressed lineup.'
+            s += ' and takes that row out of the dressed lineup'
+        s += "; %s's players keep their spots." % team
         out['steps'].append(s)
         if who.get(r0) is not None: out['players'].append(who[r0])
     if none:

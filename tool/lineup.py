@@ -143,8 +143,9 @@ def describe_bad(holders, who):
         if n0 == len(dup) > 1:
             # one row is in every pair: it holds a second copy of spots the team's other rows hold too
             others = sorted({label(r) for t in dup for r in holders[t] if r != r0})
-            out.append(('%s held by two players at once. One of the two is always %s; the other is one of: %s'
-                        % (spots(len(dup)), label(r0), _names(others)), [slot_name(t) for t in dup]))
+            row = ("%s's roster row" % who(r0)) if who(r0) else 'An empty roster row'
+            out.append(('%s has a copy of %d of this team\'s line spots, so each of them is claimed twice. '
+                        'The team\'s own players hold them too: %s' % (row, len(dup), _names(others)), [slot_name(t) for t in dup]))
         else:
             out.append(('%s held by two or more players at once' % spots(len(dup)),
                         ['%s (%s)' % (slot_name(t), ' and '.join(label(r) for r in holders[t])) for t in dup]))

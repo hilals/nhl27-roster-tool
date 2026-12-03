@@ -23,15 +23,15 @@ def test_one_row_holding_a_copy_of_other_players_spots():
     who = {1: 'Tim Stutzle', 2: 'Jake Sanderson', 9: 'Rasmus Ekstrom'}.get
     holders = {lineup.F_TAGS[0]: [1, 9], lineup.D_TAGS[0]: [2, 9], slotmap.G_TAGS[0]: [9, 3]}
     (msg, slots), = lineup.describe_bad(holders, who)
-    assert msg == ('3 line spots are held by two players at once. One of the two is always Rasmus Ekstrom; '
-                   'the other is one of: Jake Sanderson, Tim Stutzle, an empty roster row')
+    assert msg == ("Rasmus Ekstrom's roster row has a copy of 3 of this team's line spots, so each of them is claimed twice. "
+                   "The team's own players hold them too: Jake Sanderson, Tim Stutzle, an empty roster row")
     assert slots == ['Line 1 left wing', 'Defence pair 1 left D', 'Starting goalie']
 
 
 def test_an_empty_row_holding_the_copy():
     holders = {lineup.F_TAGS[0]: [1, 9], lineup.F_TAGS[1]: [2, 9]}
     (msg, _), = lineup.describe_bad(holders, {1: 'A', 2: 'B'}.get)
-    assert 'One of the two is always an empty roster row; the other is one of: A, B' in msg
+    assert msg.startswith("An empty roster row has a copy of 2 of this team's line spots") and msg.endswith('hold them too: A, B')
 
 
 def test_doubled_spots_without_a_common_row_name_both_holders():
