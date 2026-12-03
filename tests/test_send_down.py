@@ -88,7 +88,7 @@ def test_two_real_players_on_one_game_player_exact_name_wins(monkeypatch):
     api = {'LAK': [(1, 'Andre', 'Lee', 9, 'L', '2000-01-01')], 'UTA': [(2, 'Anders', 'Lee', 27, 'L', '1990-07-03')]}
     monkeypatch.setattr(so, 'real_rosters', lambda refresh: (api, {'source': 'saved', 'as_of': 'x'}))
     import dfo_match
-    monkeypatch.setattr(dfo_match, 'Matcher', lambda m: types.SimpleNamespace(find=lambda name, grp, tri: 0))   # nickname rule: both match
+    monkeypatch.setattr(dfo_match, 'Matcher', lambda m: types.SimpleNamespace(find=lambda name, grp, tri, dob='': 0))   # nickname rule: both match
     from sources import dailyfaceoff
     monkeypatch.setattr(dailyfaceoff, 'injured_by_team', lambda refresh=False: ({}, None))
     r = so.realcheck(m, refresh=False)
