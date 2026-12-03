@@ -17,11 +17,14 @@ class Matcher:
         for i in range(self.d.P.n):
             f, l = m.names[i]
             if f or l: self.by[norm(l)].append(i)
-    def find(self, full, grp, tri):
+    def find(self, full, grp, tri, dob=''):
         """-> player id or None. grp F/D/G; prefers players of that group, then the exact name, then on `tri`, then
         higher overall. The exact name comes before the team and overall: "Andre Lee" also accepts Anders Lee (same
         first three letters, the Matt / Matthew rule), and the better-rated Anders used to win, so the real Andre Lee
-        (on the Kings' farm team) was reported missing although he is in the game."""
+        (on the Kings' farm team) was reported missing although he is in the game.
+        With a birth date ('YYYY-MM-DD', the NHL list has one) a player born more than a year apart is not him, the
+        rule the AHL matcher uses (game birth year: qFnd + 1900). The game's country field is not decoded, so country
+        is not used."""
         parts = full.split(); t0 = sync.TRI_TEAM0[tri] + 1
         cands = []
         for k in range(1, len(parts)):                     # try every split of first/last name
@@ -34,6 +37,9 @@ class Matcher:
         if not cands:                                       # nickname fallback (Tommy/Thomas): the only player with that last name on this team
             last = norm(parts[-1]); on_team = [i for i in self.by.get(last, []) if self.d.player_get(i, 'dXSB') == t0]
             if len(on_team) == 1: cands = on_team
+        y = int(dob[:4]) if len(dob or '') >= 4 and dob[:4].isdigit() else None
+        if y is not None:
+            cands = [i for i in cands if abs(self.d.player_get(i, 'qFnd') + 1900 - y) <= 1]
         if not cands: return None
         want = norm(full)
         def key(i):

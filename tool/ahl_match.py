@@ -57,7 +57,7 @@ def nhl_players(m, mt):
     api = nhlapi.load_cache(os.path.join(HERE, '..', 'data', 'api32.txt')); s = set()
     for tri, pl in api.items():
         for rec in pl:
-            i = mt.find(rec[1] + ' ' + rec[2], 'G' if rec[4] == 'G' else 'D' if rec[4] == 'D' else 'F', tri)
+            i = mt.find(rec[1] + ' ' + rec[2], 'G' if rec[4] == 'G' else 'D' if rec[4] == 'D' else 'F', tri, rec[5] if len(rec) > 5 else '')
             if i is not None: s.add(i)
     for tri, L in LINES.items():
         for g in 'FDG':

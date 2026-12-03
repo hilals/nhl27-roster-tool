@@ -30,6 +30,17 @@ def test_the_exact_name_wins_over_a_better_rated_near_match():
     assert mt.find('Anders Lee', 'F', 'NYI') == anders
 
 
+def test_a_birth_date_rules_out_a_namesake_born_years_apart():
+    m, andre, anders = two_lees()
+    y = m.d.player_get(andre, 'qFnd') + 1900
+    mt = Matcher(m)
+    assert mt.find('Andre Lee', 'F', 'LAK', '%04d-07-26' % y) == andre
+    assert mt.find('Andre Lee', 'F', 'LAK', '%04d-07-26' % (y + 1)) == andre        # a year off is still him
+    other = m.d.player_get(anders, 'qFnd') + 1900
+    far = next(v for v in range(1950, 2015) if abs(v - y) > 1 and abs(v - other) > 1)
+    assert mt.find('Andre Lee', 'F', 'LAK', '%04d-01-01' % far) is None           # nobody of that age: missing
+
+
 def test_the_three_letter_rule_still_matches_when_there_is_no_exact_name():
     m, andre, anders = two_lees()
     m.names[andre] = ('Someone', 'Else')

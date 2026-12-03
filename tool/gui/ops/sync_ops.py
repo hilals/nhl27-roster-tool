@@ -76,7 +76,7 @@ def realcheck(m, refresh=True):
     for tri, pl in api.items():
         for rec in pl:
             n += 1; pos = rec[4]; name = rec[1] + ' ' + rec[2]
-            i = mt.find(name, 'G' if pos == 'G' else ('D' if pos == 'D' else 'F'), tri)
+            i = mt.find(name, 'G' if pos == 'G' else ('D' if pos == 'D' else 'F'), tri, rec[5] if len(rec) > 5 else '')
             exact = i is not None and norm(' '.join(m.names[i])) == norm(name)
             recs.append((tri, rec, name, pos, i))
             if i is not None and (i not in claims or (exact and not claims[i][1])):
@@ -179,7 +179,9 @@ def create_missing(m, api_ids):
     for aid in [int(x) for x in api_ids]:
         if aid not in recs: failed.append('#%s: not in the saved NHL roster copy - run the check again' % aid); continue
         tri, r = recs[aid]; name = r[1] + ' ' + r[2]; pc = r[4]; g = 'G' if pc == 'G' else ('D' if pc == 'D' else 'F')
-        if any(m.names[i] == (r[1], r[2]) for i in range(d.P.n)): failed.append(name + ': a player with exactly that name is already in the game (spelling differs from the NHL list?)'); continue
+        y = int(r[5][:4]) if len(r) > 5 and (r[5] or '')[:4].isdigit() else None   # a namesake born years apart is another person
+        if any(m.names[i] == (r[1], r[2]) and (y is None or abs(d.player_get(i, 'qFnd') + 1900 - y) <= 1) for i in range(d.P.n)):
+            failed.append(name + ': a player with that name and birth year is already in the game, so he is not created twice'); continue
         eo = ea.get(eaattr._nk(name)); ovr = eo[0] if eo else {'F': 68, 'D': 66, 'G': 66}[g]
         pos = {'C': 'C', 'L': 'LW', 'R': 'RW', 'G': 'G'}.get(pc) or (eo[1] if eo and eo[1] in ('LD', 'RD') else ('RD' if hands.get(aid) == 'R' else 'LD'))
         dob = r[5]
