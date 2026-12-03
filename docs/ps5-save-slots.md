@@ -7,13 +7,13 @@ Measured **2026-12-02** by comparing the `sce_sys` folders of `RosterCustom0`, `
 
 | File | Content |
 |------|---------|
-| `DATA`, `INDEX` | The save container (same format as NHL 24, read by `tool/nhlsave.py`). `INDEX` names the slot (`RosterCustomN`). |
+| `DATA`, `INDEX` | The save container (read by `tool/nhlsave.py`). `INDEX` names the slot (`RosterCustomN`). |
 | `NAME` | The slot name, e.g. `RosterCustom1` (13 bytes, no terminator). |
 | `sce_sys/param.bin` | 1,328 bytes of text the game shows for the slot (below). |
 | `sce_sys/blocks.bin` | 8 bytes, identical in every slot. |
 
-NHL 24 (PS4) had `sce_sys/param.sfo` instead, which also held the slot directory name
-(`SAVEDATA_DIRECTORY`); the tool patched it when copying a roster to another slot.
+PS4 saves have `sce_sys/param.sfo` instead, which also holds the slot directory name
+(`SAVEDATA_DIRECTORY`) and has to be patched when a roster is copied to another slot.
 
 ## `param.bin`
 
