@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NHL 24 Roster Editor</title>
+<title>NHL 27 Roster Editor</title>
 <link rel="stylesheet" href="static/app.css">
 </head><body>
 <header>
-  <h1>NHL 24 <b>Roster Editor</b></h1>
+  <h1>NHL 27 <b>Roster Editor</b></h1>
   <span class="tabs"><button id="tabP" class="on" title="Search and edit individual players">Players</button><button id="tabT" title="Browse NHL teams, check rosters and edit lines">Teams</button><button id="tabX" title="Roster checks, Daily Faceoff sync, player creation, CSV import, sharing and settings">Tools</button></span>
   <span class="spacer"></span>
   <label class="hl">Roster <select id="src"></select></label>
@@ -42,17 +42,17 @@
 <div id="modal"></div>
 <div id="setup"><div class="box">
   <div class="step" id="setupStep">Step 1 of 2</div>
-  <h2 id="setupTitle">Where is your NHL 24 game?</h2>
-  <p id="setupSub">The editor could not find your NHL 24 saves yet. Press <b>Browse</b> and choose your NHL 24 game folder (the one that contains the <code>user</code> folder), or paste its path below. You only do this once; the choice is remembered.</p>
-  <div class="pr"><input id="setupPath" placeholder="For example  D:\Games\NHL 24" spellcheck="false"><button id="setupBrowse" class="primary" title="Open a folder picker to choose your NHL 24 game folder">Browse…</button></div>
+  <h2 id="setupTitle">Where is your NHL 27 Faceoff folder?</h2>
+  <p id="setupSub">The editor could not find your NHL 27 saves yet. Press <b>Browse</b> and choose your Faceoff folder (the one that contains the <code>_SaveData</code> folder), or paste its path below. You only do this once; the choice is remembered.</p>
+  <div class="pr"><input id="setupPath" placeholder="For example  D:\Games\PS5\NHL 27\Faceoff-v0.40.0" spellcheck="false"><button id="setupBrowse" class="primary" title="Open a folder picker to choose your NHL 27 Faceoff folder">Browse…</button></div>
   <div class="err" id="setupErr"></div>
   <div id="setupNone" class="callout" style="display:none">
     <b>Your game folder looks right, but there is no Custom Roster in it yet.</b>
-    <p>NHL 24 only creates a Custom Roster file when you save a roster to a Custom Roster slot. The editor cannot make one from nothing, because the roster data belongs to the game.</p>
-    <ol><li>Start NHL 24 and save a roster to a Custom Roster slot, from the game's roster menu.</li><li>Close the game.</li><li>Come back here and press <b>Check again</b>.</li></ol>
+    <p>NHL 27 only creates a Custom Roster file when you save a roster to a Custom Roster slot. The editor cannot make one from nothing, because the roster data belongs to the game.</p>
+    <ol><li>Start NHL 27 and save a roster to a Custom Roster slot, from the game's roster menu.</li><li>Close the game.</li><li>Come back here and press <b>Check again</b>.</li></ol>
   </div>
   <details id="setupLookedBox"><summary>Where I already looked</summary><div id="setupLooked"></div></details>
-  <div class="acts"><button id="setupCancel" title="Close without changing the game folder">Cancel</button><button class="primary" id="setupGo" title="Use the folder typed above as your NHL 24 game folder">Use this folder</button></div>
+  <div class="acts"><button id="setupCancel" title="Close without changing the game folder">Cancel</button><button class="primary" id="setupGo" title="Use the folder typed above as your NHL 27 Faceoff folder">Use this folder</button></div>
 </div></div>
 <div id="welcome"><div class="box">
   <div class="step">Step 2 of 2</div>
@@ -121,13 +121,13 @@
     <button data-sec="share" title="Share the tool with a friend"><b>Share roster</b><span>Zip with an installer</span></button>
     <button data-sec="settings" title="Game folder and other settings"><b>Game folder</b><span>Where your saves are found</span></button>
     <button data-sec="backups" title="Backups the tool made, and how to manage them"><b>Backups</b><span>Restore one, or move old ones to the Recycle Bin</span></button>
-    <button data-sec="help" title="How the tool works, and how to report a problem"><b>Help &amp; diagnostics</b><span>What the tool does; support bundle</span></button>
+    <button data-sec="help" title="How the tool works, and how to report a problem"><b>Help &amp; diagnostics</b><span>What the tool does; about; support bundle</span></button>
   </nav>
   <div id="toolsBody">
   <section class="panel card tsec" data-sec="settings"><h3>Game folder</h3>
-    <div class="sub">The editor reads and writes your NHL 24 roster saves here. Every save first copies what was there into the backups folder.</div>
+    <div class="sub">The editor reads and writes your NHL 27 roster saves here. Every save first copies what was there into the backups folder.</div>
     <div class="kv" id="pathsInfo"></div>
-    <div class="bar" style="margin-top:0"><button id="changeFolder" title="Pick a different NHL 24 game folder">Change game folder</button></div></section>
+    <div class="bar" style="margin-top:0"><button id="changeFolder" title="Pick a different NHL 27 Faceoff folder">Change game folder</button></div></section>
   <section class="panel card tsec" data-sec="backups"><h3>Backups</h3>
     <div class="sub">Before every save, copy or restore, the tool copies what is in the target slot into the backups folder (see Game folder). Nothing is ever deleted permanently: <b>Trash</b> moves a backup into your computer's Recycle Bin (restorable from there), and the only thing that happens on its own is that backups beyond the limit below are marked <b>old</b>. Restoring a backup reuses the Copy panel in the top bar: it overwrites the slot you pick (the slot's current content is backed up first).</div>
     <div class="bar" style="margin-top:0"><label>Mark a backup old once there are more than this many from the same slot <input id="bkKeep" type="number" min="1" max="1000" style="width:90px"></label><button id="bkKeepSave" title="Remember the limit; only affects the 'old' marking, never deletes anything">Save limit</button></div>
@@ -254,7 +254,7 @@
     <b>Tools tab:</b> check against the real NHL rosters, sync lines from Daily Faceoff, fix lines and leftover players, create players, export / import CSV, share a roster zip, set the game folder — and this page.</div>
     <h4>Glossary</h4>
     <div class="kv">
-      <div>Slot</div><div>A roster save inside the game: <code>RosterCustom1</code>–<code>RosterCustom6</code>. Slot 4 is the game's "Main" roster; the others are free to use. Only slots marked writable can be saved to.</div>
+      <div>Slot</div><div>A roster save inside the game: <code>RosterCustom0</code> is Custom Roster 1, <code>RosterCustom1</code> is Custom Roster 2, and so on. Only slots marked writable can be saved to.</div>
       <div>Roster row</div><div>The game-side row that gives a player a spot on a team: which team, whether he dresses, and which line slots he fills. A player can be on a team without a row (e.g. a farm-team player).</div>
       <div>Line slot</div><div>An entry in a lineup: line / pair / goalie positions plus power play and penalty kill spots. Each slot points at a roster row.</div>
       <div>X-Factors</div><div>In-game perks (e.g. Two-way, Hustler) that slightly shape a player's development; one X-Factor per player, plus a few attribute modifiers.</div>
@@ -263,6 +263,12 @@
     </div>
     <h4>Safety</h4>
     <div class="sub">Nothing is written to disk until you press <b>Save</b> (or apply a copy). Every write backs the affected slot up first, and there is no delete button anywhere in the tool.</div>
+    <h4>About</h4>
+    <div class="kv">
+      <div>Made by</div><div>Hilal Shakarchi</div>
+      <div>Contact</div><div><a href="mailto:hilal.shakarchi@gmail.com">hilal.shakarchi@gmail.com</a></div>
+      <div>Support</div><div>The editor is free to use. If it saved you time or made your roster better, you can <a href="https://ko-fi.com/hishak" target="_blank" rel="noopener">support its development on Ko-fi</a>. Thank you!</div>
+    </div>
     <h4>Something goes wrong?</h4>
     <div class="sub">Before you report a problem, create the diagnostics bundle below and attach the zip. The bundle <b>never contains save data</b> — no player names, ratings or roster rows — and your user name is replaced with <code>&lt;user&gt;</code> in all paths.</div>
     <div class="kv">

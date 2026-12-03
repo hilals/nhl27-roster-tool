@@ -211,7 +211,7 @@ in-game change, let the game write the save, then re-dump and diff.
   datasets. This document contains **structural metadata only** (table/field tags,
   offsets, bit widths, ranges) plus the small set of named anchor players with 3–4
   numeric field values each — the evidence format the plan allows.
-- All evidence files live outside the repo (`C:\Dev\nhl24-agent-runs\issue-29\`:
+- All evidence files live outside the repo (a local agent-runs folder, `issue-29\`:
   `anchors_rc{3,5,6,8}.txt`, `inv_{rc5_full,kdqm,eglu,steo,yuan,teix,oedn,xjgw,zbac}.txt`,
   `tag_resolve_rc5.txt`, `created_exp_rc5.txt`, `cross_slot.txt`, `round2_tags.txt`).
 - The committed helper `scripts/dump_contract_fields.py` is read-only: it refuses

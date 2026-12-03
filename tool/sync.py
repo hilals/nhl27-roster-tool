@@ -1,7 +1,7 @@
-"""NHL 24 roster sync: pull live NHL rosters and move players to their real teams.
+"""NHL 27 roster sync: pull live NHL rosters and move players to their real teams.
 
 Usage:
-  python sync.py --savedata <...\\savedata\\CUSA37933> --base RosterCustom3 --out RosterCustom9 [--cache rosters.json] [--dry-run]
+  python sync.py --savedata <...\\_SaveData\\PPSA34063> --base RosterCustom3 --out RosterCustom9 [--cache rosters.json] [--dry-run]
 The base roster must have been saved by the game itself (Roster > Save Roster in-game).
 """
 import argparse, collections, json, os, shutil, sys, unicodedata

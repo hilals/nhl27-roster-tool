@@ -65,7 +65,7 @@ def home_path(*parts):
 
 def test_redact_removes_user_name():
     user = getpass.getuser()
-    out = diagnostics.redact(home_path('Documents', 'NHL 24'))
+    out = diagnostics.redact(home_path('Documents', 'NHL 27'))
     assert '<user>' in out
     if user:
         assert user not in out
@@ -75,7 +75,7 @@ def test_redact_removes_user_name():
 
 
 def test_redact_leaves_plain_paths_alone():
-    assert diagnostics.redact('D:\\Games\\NHL 24') == 'D:\\Games\\NHL 24'
+    assert diagnostics.redact('D:\\Games\\NHL 27') == 'D:\\Games\\NHL 27'
     assert diagnostics.redact('') == ''
     assert diagnostics.redact(None) is None
 
@@ -108,14 +108,14 @@ def test_bundle_never_contains_the_user_name(monkeypatch, tmp_path):
     home = os.path.expanduser('~')
     monkeypatch.setattr(model, 'PATH_INFO', {
         'ok': True, 'source': 'chosen',
-        'saves': home_path('NHL 24', 'user', 'home', '1000', 'savedata', 'CUSA37933'),
-        'game': home_path('NHL 24'),
-        'backups': home_path('NHL 24', 'RosterBackups'),
-        'portraits': home_path('NHL 24', 'user', 'portrait_override'),
+        'saves': home_path('NHL 27', 'user', 'home', '1000', 'savedata', 'PPSA34063'),
+        'game': home_path('NHL 27'),
+        'backups': home_path('NHL 27', 'RosterBackups'),
+        'portraits': home_path('NHL 27', 'user', 'portrait_override'),
         'writable': ['RosterCustom5'], 'slots': 3,
     })
     cfg = tmp_path / 'config.json'
-    cfg.write_text('{\n "saves": "%s"\n}\n' % home_path('NHL 24'), encoding='utf8')
+    cfg.write_text('{\n "saves": "%s"\n}\n' % home_path('NHL 27'), encoding='utf8')
     monkeypatch.setattr(model, 'CONFIG', str(cfg))
     # pin SAVES to a folder that is never on disk, so the CRC check reports
     # 'could not run' and the tests stay off any real save (tmp_path would work
@@ -130,9 +130,9 @@ def test_bundle_never_contains_the_user_name(monkeypatch, tmp_path):
 def test_bundle_has_no_save_data(monkeypatch, tmp_path):
     """No player name from the loaded roster may appear anywhere in the bundle."""
     monkeypatch.setattr(model, 'PATH_INFO', {
-        'ok': True, 'source': 'auto', 'saves': 'D:\\Games\\NHL 24\\user\\home\\1000\\savedata\\CUSA37933',
-        'game': 'D:\\Games\\NHL 24', 'backups': 'D:\\Games\\NHL 24\\RosterBackups',
-        'portraits': 'D:\\Games\\NHL 24\\user\\portrait_override',
+        'ok': True, 'source': 'auto', 'saves': 'D:\\Games\\NHL 27\\user\\home\\1000\\savedata\\PPSA34063',
+        'game': 'D:\\Games\\NHL 27', 'backups': 'D:\\Games\\NHL 27\\RosterBackups',
+        'portraits': 'D:\\Games\\NHL 27\\user\\portrait_override',
         'writable': ['RosterCustom5'], 'slots': 3,
     })
     monkeypatch.setattr(model, 'CONFIG', str(tmp_path / 'no-such-config.json'))
@@ -151,7 +151,7 @@ def test_bundle_has_no_save_data(monkeypatch, tmp_path):
 def test_build_zip_roundtrip():
     entries = diagnostics.collect(None, ['a', 'b'])
     fn, data = diagnostics.build_zip(entries)
-    assert fn.startswith('NHL24-Diagnostics-') and fn.endswith('.zip')
+    assert fn.startswith('NHL27-Diagnostics-') and fn.endswith('.zip')
     root = fn[:-4] + '/'
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         names = z.namelist()
@@ -193,7 +193,7 @@ def test_api_diagnostics_route_end_to_end(monkeypatch):
         code, ct, cd, data = fetch()
         assert code == 200 and ct == 'application/zip'
         fn = cd.split('filename="')[1].rstrip('"')
-        assert fn.startswith('NHL24-Diagnostics-') and fn.endswith('.zip')
+        assert fn.startswith('NHL27-Diagnostics-') and fn.endswith('.zip')
         got = files(data, fn[:-4] + '/')
         assert set(got) == {'versions.txt', 'config.txt', 'server_log.txt', 'selftest.txt', 'MANIFEST.txt'}
         assert 'Roster loaded: none' in got['selftest.txt']

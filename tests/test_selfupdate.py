@@ -22,7 +22,7 @@ import update_check  # noqa: E402
 from test_move_to import req, srv  # noqa: E402,F401
 
 PFX = selfupdate.DOWNLOAD_PREFIX
-TOP = "nhl24-roster-editor-v2099.01"
+TOP = "nhl27-roster-editor-v2099.01"
 ZIP = TOP + ".zip"
 
 
@@ -79,7 +79,7 @@ def test_pick_assets_needs_a_zip_and_its_checksum_from_this_repo():
     assert selfupdate.pick_assets(info()["assets"][:1]) is None                     # no checksum published
     foreign = [dict(a, url=a["url"].replace("github.com/hilals", "github.com/evil")) for a in info()["assets"]]
     assert selfupdate.pick_assets(foreign) is None                                   # not this repository
-    odd = [dict(a, name=a["name"].replace("nhl24-roster-editor", "something")) for a in info()["assets"]]
+    odd = [dict(a, name=a["name"].replace("nhl27-roster-editor", "something")) for a in info()["assets"]]
     assert selfupdate.pick_assets(odd) is None
     assert selfupdate.pick_assets([]) is None and selfupdate.pick_assets(None) is None
 

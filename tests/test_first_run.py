@@ -105,9 +105,9 @@ class _Run:
 
 def test_picker_uses_powershell_on_windows_and_reads_utf8(model_state, monkeypatch):
     model._IS_WINDOWS = True
-    run = _Run((0, "D:\\Spiele\\NHL 24 \u00e4".encode("utf-8")))
+    run = _Run((0, "D:\\Spiele\\NHL 27 \u00e4".encode("utf-8")))
     monkeypatch.setattr(model.subprocess, "run", run)
-    assert model.browse_folder() == "D:\\Spiele\\NHL 24 \u00e4"
+    assert model.browse_folder() == "D:\\Spiele\\NHL 27 \u00e4"
     assert run.cmds[0][0] == "powershell.exe" and "-STA" in run.cmds[0]
     assert "FolderBrowserDialog" in run.cmds[0][-1]
 
@@ -122,9 +122,9 @@ def test_picker_cancel_is_an_empty_path_not_an_error(model_state, monkeypatch):
 
 def test_picker_falls_back_to_tkinter_when_powershell_fails(model_state, monkeypatch):
     model._IS_WINDOWS = True
-    run = _Run(FileNotFoundError("no powershell"), (0, b"C:\\Games\\NHL 24\r\n"))
+    run = _Run(FileNotFoundError("no powershell"), (0, b"C:\\Games\\NHL 27\r\n"))
     monkeypatch.setattr(model.subprocess, "run", run)
-    assert model.browse_folder() == "C:\\Games\\NHL 24"
+    assert model.browse_folder() == "C:\\Games\\NHL 27"
     assert run.cmds[1][1] == "-c" and "tkinter" in run.cmds[1][2]
 
 
@@ -138,9 +138,9 @@ def test_picker_reports_when_nothing_can_open(model_state, monkeypatch):
 
 def test_picker_skips_powershell_off_windows(model_state, monkeypatch):
     model._IS_WINDOWS = False
-    run = _Run((0, b"/home/me/NHL 24\n"))
+    run = _Run((0, b"/home/me/NHL 27\n"))
     monkeypatch.setattr(model.subprocess, "run", run)
-    assert model.browse_folder() == "/home/me/NHL 24"
+    assert model.browse_folder() == "/home/me/NHL 27"
     assert "powershell.exe" not in run.cmds[0][0]
 
 

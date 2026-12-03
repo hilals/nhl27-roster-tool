@@ -50,7 +50,7 @@ def _save_dir_candidates(path):
             yield x
 
 def find_saves(path):
-    """Given a folder the user picked (the game folder, 'user', 'savedata', or the CUSAxxxxx folder itself), return the folder
+    """Given a folder the user picked (the game folder, 'user', 'savedata', or the title-id folder itself), return the folder
     that holds the RosterCustomN slots, or None."""
     for x in _save_dir_candidates(path):
         if _has_slots(x): return os.path.abspath(x)

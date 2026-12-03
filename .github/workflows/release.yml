@@ -29,7 +29,7 @@ jobs:
       - name: Write the SHA-256 checksum next to the zip
         shell: powershell
         run: |
-          Get-ChildItem packaging/dist/nhl24-roster-editor-v*.zip | ForEach-Object {
+          Get-ChildItem packaging/dist/nhl27-roster-editor-v*.zip | ForEach-Object {
             $h = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower()
             "$h  $($_.Name)" | Set-Content -Encoding ascii ($_.FullName + '.sha256')
           }
@@ -38,5 +38,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            packaging/dist/nhl24-roster-editor-v*.zip
-            packaging/dist/nhl24-roster-editor-v*.zip.sha256
+            packaging/dist/nhl27-roster-editor-v*.zip
+            packaging/dist/nhl27-roster-editor-v*.zip.sha256

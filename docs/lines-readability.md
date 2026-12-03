@@ -402,8 +402,8 @@ or any full-league scan will hang.
 ## Reproducing
 
 ```
-python scripts/dump_lines_readability.py "<...\savedata\CUSA37933>\RosterCustom5" --teams --json out.json
-python scripts/dump_lines_readability.py "<...\savedata\CUSA37933>\RosterCustom6" --teams --json out.json
+python scripts/dump_lines_readability.py "<test slot folder copy>" --teams --json out.json
+python scripts/dump_lines_readability.py "<second test slot folder copy>" --teams --json out.json
 ```
 
 (Any slot folder works; `RosterCustom4` is refused. This doc contains aggregate

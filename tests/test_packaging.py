@@ -96,7 +96,7 @@ def test_build_script_stages_via_git_archive_and_checks_before_zip():
     call = "check_stage.py') $stage python/"
     assert call in ps1, 'the hygiene check must run on the stage, waiving the size cap for python/ only'
     assert ps1.index(call) < ps1.index('Compress-Archive'), 'hygiene check must run before the zip'
-    assert 'nhl24-roster-editor-v' in ps1
+    assert 'nhl27-roster-editor-v' in ps1
     # the version comes from the tool, not a hand-edited constant
     assert "tool\\gui\\version.py" in ps1
 
@@ -108,9 +108,9 @@ def test_release_workflow_builds_on_tag_and_attaches_the_zip():
     assert 'build_windows.ps1 -Smoke' in yml
     assert 'softprops/action-gh-release' in yml
     # only the editor zip: the build also downloads python-*-embed-amd64.zip into dist/, which must not be attached
-    assert 'packaging/dist/nhl24-roster-editor-v*.zip' in yml
+    assert 'packaging/dist/nhl27-roster-editor-v*.zip' in yml
     # the updater verifies the download against this file, so the release must carry it
-    assert 'Get-FileHash -Algorithm SHA256' in yml and 'packaging/dist/nhl24-roster-editor-v*.zip.sha256' in yml
+    assert 'Get-FileHash -Algorithm SHA256' in yml and 'packaging/dist/nhl27-roster-editor-v*.zip.sha256' in yml
     assert 'packaging/dist/*.zip' not in yml
 
 

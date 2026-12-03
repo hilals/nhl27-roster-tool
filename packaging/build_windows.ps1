@@ -12,7 +12,7 @@
 #   3. installs the pinned embedded CPython + lz4 + xxhash into the stage;
 #   4. writes the packaged run_gui.bat (points at the bundled interpreter);
 #   5. runs the #05 data-hygiene check on the stage (check_stage.py);
-#   6. zips to packaging\dist\nhl24-roster-editor-v<version>.zip
+#   6. zips to packaging\dist\nhl27-roster-editor-v<version>.zip
 #      (the version comes from tool/gui/version.py);
 #   7. with -Smoke: starts the staged copy on its OWN bundled interpreter and
 #      polls /api/meta - the closest automated stand-in for the clean-VM test.
@@ -34,7 +34,7 @@ New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
 # 1. version: single source of truth is tool/gui/version.py
 $ver = (Select-String -Path (Join-Path $root 'tool\gui\version.py') -Pattern "__version__\s*=\s*['""]([^'""]+)['""]").Matches[0].Groups[1].Value
-$name = "nhl24-roster-editor-v$ver"
+$name = "nhl27-roster-editor-v$ver"
 $stage = Join-Path $dist $name
 Write-Host "Building $name (embedded Python $PyEmbed) ..."
 
@@ -50,11 +50,11 @@ Expand-Archive -Path $tmpZip -DestinationPath $stage -Force
 Remove-Item $tmpZip
 
 # 4. strip development-only files out of the stage
-foreach ($d in @('.github', '.pytest_cache', '.ruff_cache', 'packaging', 'tests', 'issues', '.qwen')) {
+foreach ($d in @('.github', '.pytest_cache', '.ruff_cache', 'packaging', 'tests', '.qwen')) {
     $p = Join-Path $stage $d
     if (Test-Path $p) { Remove-Item $p -Recurse -Force }
 }
-foreach ($f in @('AGENTS.md', 'CLAUDE.md', 'FINDINGS_AND_FIX.md', 'GUI_PLAN.md', 'requirements-dev.txt',
+foreach ($f in @('AGENTS.md', 'CLAUDE.md', 'requirements-dev.txt',
                  'ROADMAP.md', 'DATA_POLICY.md', '.gitignore')) {
     $p = Join-Path $stage $f
     if (Test-Path $p) { Remove-Item $p -Force }
@@ -92,7 +92,7 @@ if ($LASTEXITCODE -ne 0) { throw 'pip install lz4 xxhash failed' }
 # 6. the packaged launcher: same as the dev one, but points at the bundled interpreter
 $bat = @(
     '@echo off',
-    'rem NHL 24 Roster Editor (one-click package) - starts the editor and opens your browser.',
+    'rem NHL 27 Roster Editor (one-click package) - starts the editor and opens your browser.',
     'rem No Python installation needed: the interpreter lives in the python\ folder.',
     'cd /d "%~dp0"',
     'python\python.exe tool\gui\server.py',

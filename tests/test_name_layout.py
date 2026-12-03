@@ -1,7 +1,7 @@
 """Player names are found through the ubPc field list, not fixed byte offsets.
 
-NHL 24 stores the first / last name strings (HdeP / QbMR) at bytes 51 / 76 of
-a player record; NHL 27 moved them to bytes 47 / 72.
+NHL 27 stores the first / last name strings (HdeP / QbMR) at bytes 47 / 72 of
+a player record; the older layout (and the synthetic test DB) at bytes 51 / 76.
 """
 import os
 import sys
@@ -19,8 +19,8 @@ def fields(first_bit, last_bit):
 
 
 class NameLayoutTest(unittest.TestCase):
-    def test_nhl24_and_nhl27_offsets(self):
-        self.assertEqual(rostermod.name_layout(fields(408, 608)), (51, 76, 25))   # NHL 24
+    def test_older_and_nhl27_offsets(self):
+        self.assertEqual(rostermod.name_layout(fields(408, 608)), (51, 76, 25))   # older layout
         self.assertEqual(rostermod.name_layout(fields(376, 576)), (47, 72, 25))   # NHL 27
 
     def test_rejects_a_non_string_field(self):

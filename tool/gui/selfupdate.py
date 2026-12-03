@@ -20,7 +20,7 @@ import update_check
 DOWNLOAD_PREFIX = 'https://github.com/%s/releases/download/' % update_check.REPO
 MAX_ZIP = 300 * 1024 * 1024          # the real zip is about 25 MB
 MAX_UNPACKED = 1024 * 1024 * 1024
-ZIP_NAME = re.compile(r'^nhl24-roster-editor-v[0-9][0-9A-Za-z.\-]*\.zip$')
+ZIP_NAME = re.compile(r'^nhl27-roster-editor-v[0-9][0-9A-Za-z.\-]*\.zip$')
 KEEP = ('config.json', 'slot_names.json')           # the person's own files: never overwritten
 MUST_HAVE = ('tool/gui/version.py', 'tool/gui/server.py', 'run_gui.bat', 'python/python.exe')
 _state = {'busy': False}
@@ -75,7 +75,7 @@ def parse_checksum(text, zip_name):
 def _download(url, dest, limit, opener=None):
     """Stream url to dest, refusing anything over limit bytes; returns the sha256 of what was written."""
     h = hashlib.sha256(); n = 0
-    req = urllib.request.Request(url, headers={'User-Agent': 'nhl-24-roster-editor-updater'})
+    req = urllib.request.Request(url, headers={'User-Agent': 'nhl-27-roster-editor-updater'})
     with (opener or urllib.request.urlopen)(req, timeout=30) as r, open(dest, 'wb') as f:
         while True:
             b = r.read(1 << 16)
@@ -193,7 +193,7 @@ def helper_script(root, new_root, pid):
         ':nocopy',
         'echo The backup failed, so nothing was changed. >> "%LOG%"',
         ':start',
-        'start "NHL 24 Roster Editor" /D "%ROOT%" "%ROOT%\\python\\python.exe" "%ROOT%\\tool\\gui\\server.py" --no-browser',
+        'start "NHL 27 Roster Editor" /D "%ROOT%" "%ROOT%\\python\\python.exe" "%ROOT%\\tool\\gui\\server.py" --no-browser',
         'endlocal',
         '',
     ])

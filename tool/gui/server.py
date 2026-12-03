@@ -647,7 +647,7 @@ def main():
     except OSError:
         print('\nPort %d is already in use: an OLD copy of the editor is still running. Close its window (or run  taskkill /F /IM python.exe ) and start again.' % PORT); return
     url = f'http://127.0.0.1:{PORT}/'
-    print('NHL 24 Roster Editor running at', url, '- press Ctrl+C to stop')
+    print('NHL 27 Roster Editor running at', url, '- press Ctrl+C to stop')
     if '--no-browser' not in sys.argv: threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try: srv.serve_forever()
     except KeyboardInterrupt: pass

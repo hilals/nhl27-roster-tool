@@ -1,6 +1,6 @@
 // ---- teams tab (issue #8: league selector above the list; the NHL view is unchanged)
 let TEAM=null,TAB='P',LEAGUE='nhl',LEAGUES=[],TEAMDATA=[],TEAM_SEQ=0,INFO_SEQ=0,leagueWired=false,teamNote=null,SHOWEMPTY=false,emptyBar=null;
-try{const _savedLeague=sessionStorage.getItem('nhl24.league');if(_savedLeague)LEAGUE=_savedLeague}catch(e){}
+try{const _savedLeague=sessionStorage.getItem('nhl27.league');if(_savedLeague)LEAGUE=_savedLeague}catch(e){}
 function showTab(t){if(t!==TAB)xfTipHide();   // a pinned X-Factor tooltip must not survive a tab switch
 TAB=t;$('#tabP').classList.toggle('on',t==='P');$('#tabT').classList.toggle('on',t==='T');$('#tabX').classList.toggle('on',t==='X');
   document.querySelector('main:not(#teamsMain):not(#toolsMain)').style.display=t==='P'?'':'none';$('#teamsMain').style.display=t==='T'?'grid':'none';$('#toolsMain').style.display=t==='X'?'grid':'none';
@@ -16,7 +16,7 @@ async function initLeagueBar(){
 }
 function onLeagueChange(){
   LEAGUE=$('#league').value;
-  try{sessionStorage.setItem('nhl24.league',LEAGUE)}catch(e){}
+  try{sessionStorage.setItem('nhl27.league',LEAGUE)}catch(e){}
   TEAM=null;TEAMDATA=[];INFO_SEQ++;   // a league switch invalidates any in-flight team page (issue #9)
   tcmpReset();   // a team pick is only valid inside its league (issue #25)
   if(typeof lcReset==='function')lcReset();   // a check report belongs to its league (issue #11)

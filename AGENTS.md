@@ -1,6 +1,6 @@
 # AGENTS.md: rules for AI coding agents (Antigravity, Qwen, Claude, Codex...)
 
-You are helping build a **local NHL 27 roster editor** (PS5 saves, played on PC through the Faceoff launcher). Its code started from the NHL 24 editor, which is a separate tool and repo; some names and docs still say NHL 24. Read this file, then `ROADMAP.md`, then your assigned issue. Follow the steps in order.
+You are helping build a **local NHL 27 roster editor** (PS5 saves, played on PC through the Faceoff launcher). Read this file, then `ROADMAP.md`, then your assigned issue. Follow the steps in order.
 
 ## 0. Hard rules (never break these)
 
@@ -14,8 +14,8 @@ You are helping build a **local NHL 27 roster editor** (PS5 saves, played on PC 
 8. **Do not guess bit offsets, field tags or table layouts.** If unknown, stop and say what you need (see section 5).
 9. Do not rewrite git history, force-push, or delete branches that are not yours.
 10. **Find tables and fields by tag, never by position.** NHL 27 stores the table directory in a different order from
-    save to save, the table count comes from the save header (`edb.table_count`), and records changed size between
-    NHL 24 and NHL 27. Player names come from the `HdeP` / `QbMR` field entries (`rostermod.name_layout`).
+    save to save, the table count comes from the save header (`edb.table_count`), and records differ in size from the
+    older format. Player names come from the `HdeP` / `QbMR` field entries (`rostermod.name_layout`).
 
 ## 1. Project map
 
@@ -33,10 +33,10 @@ tool/dfo_match.py, dfo_*.py name matching shared by all sources + DFO apply scri
 tool/ahl_*.py               AHL apply script + AhlMatcher (DOB tie-break used by the ahl source)
 tool/nhlapi.py              NHL public API client
 data/                       data files (audit in issue 05)
-GUI_PLAN.md, GUI_README.md  design notes and user manual
+ROADMAP.md, GUI_README.md   plan and user manual
 ```
 
-NHL 27 differences (found 2026-12): 59 tables instead of 52. The NHL 24 X-Factor columns (`JGFa` + the silver slots) are gone and the new ones are not decoded, so X-Factor reads return nothing and edits are refused (`Model.has_xf`). PS5 saves have `sce_sys/param.bin` (not decoded) instead of `param.sfo`, so a save can only be written back to its own slot. Saves live in `<Faceoff>\_SaveData\PPSA34063\RosterCustomN`.
+NHL 27 facts (found 2026-12): 59 tables instead of the older 52. The older gold/silver X-Factor columns (`JGFa` + the silver slots) are gone; NHL 27 X-Factors carry a level and are decoded in `docs/xfactors-nhl27.md`. PS5 saves have `sce_sys/param.bin` (not decoded) instead of `param.sfo`, so a save can only be written back to its own slot. Saves live in `<Faceoff>\_SaveData\PPSA34063\RosterCustomN`.
 
 Key save concepts: players are `ubPc` rows (`wBIz` game id, `dXSB` team number = index+1, `dbBW` owner NHL club); roster rows are `eGlu`; team names in `kOtt`; field access via `DB.get/put`. Team numbers: 0 free agent, NHL 1-32, AHL 37-68, ECHL 69-96, then CHL/European/national ranges (verify in `docs/leagues.md` once issue 06 is done).
 
@@ -48,7 +48,7 @@ Key save concepts: players are `ubPc` rows (`wBIz` game id, `dXSB` team number =
 4. Make small commits (one logical change each). Keep the diff minimal; no drive-by reformatting.
 5. Add or update tests (`python -m pytest` once issue 01 lands). Bug fixes need a regression test.
 6. Run the app and exercise the feature (`run_gui.bat`, use a test slot). Include what you clicked and the result in the PR.
-7. Update docs: `GUI_README.md` for user-visible changes, `GUI_PLAN.md` status log for decisions.
+7. Update docs: `GUI_README.md` for user-visible changes, `ROADMAP.md` when a gap closes or a decision is made.
 8. Open a PR titled `[<plan id>] <issue title>`; description uses the template in section 4.
 
 ## 3. Code style

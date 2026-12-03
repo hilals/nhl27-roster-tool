@@ -6,7 +6,7 @@ No slot was written. Ability names only: no EA descriptions, ratings or dumps (D
 
 ## TL;DR
 
-- The NHL 24 columns are gone: `JGFa` (gold) and the silver slots `RRDb`, `ndGk`, `uSTl`, `sWCm`,
+- The older gold/silver columns are gone: `JGFa` (gold) and the silver slots `RRDb`, `ndGk`, `uSTl`, `sWCm`,
   `tPzs` no longer exist in any table.
 - NHL 27 gives every player **up to 3 abilities**, each a **(code, level)** pair, stored in the
   rating tables (`dSvy` skaters, `mHuy` goalies).
@@ -86,9 +86,9 @@ Scheifele 5, Bouchard 6/9, Orlov 22, Shesterkin 27), Elite (all others).
 1. Diffing two saves around an in-game edit showed `nTld` / `dimw` changing on McDavid's row.
 2. Profiling the 7 new `dSvy` columns showed three code (0-26) + level (0-3) pairs with identical
    zero counts.
-3. Matching 5,621 players by id and name against an NHL 24 save gave a likely NHL 24 ability for
+3. Matching 5,621 players by id and name against a save in the older gold/silver format gave a likely ability for
    most codes (e.g. 104 of 134 holders of code 10 had Tape To Tape). This was a lead only: it was
-   wrong for code 5 (NHL 24 Heatseeker, NHL 27 Quick Release) and code 26 (Ice Pack vs Warrior).
+   wrong for code 5 (older Heatseeker, NHL 27 Quick Release) and code 26 (Ice Pack vs Warrior).
 4. Fifteen players were picked so that together they hold every code used on an NHL club, and their
    cards were read in game.
 

@@ -1,15 +1,15 @@
 # In-game verification checklist
 
 Every release that can change a saved roster (a save write) must be checked in
-the real NHL 24 emulator before it is trusted. Run this checklist on a
-**test slot — RC5 or RC6, never the Main slot (RC4)** — and record the result
+NHL 27 (through the Faceoff launcher) before it is trusted. Run this checklist on a
+**test slot — RC1 (`RosterCustom1`), never the Main slot (RC0)** — and record the result
 in the [results log](#results-log) below. If an item fails, file a bug with the
 slot, the tool commit and the game build and what you saw, and keep the item
 open in the log until a later run proves it fixed.
 
 Line behaviour and round-trip numbers referenced below come from
 [lines-readability.md](lines-readability.md) (issue #51). The known open items
-come from the GUI_PLAN status log (2026-10-20 AHL / roster-review work).
+are listed in [ROADMAP.md](../ROADMAP.md).
 
 ## How to run
 
@@ -18,7 +18,7 @@ come from the GUI_PLAN status log (2026-10-20 AHL / roster-review work).
    also writes to the save when you play).
 2. Apply the release's changes to that slot with the tool (`run_gui.bat`) and
    **Save**.
-3. Load the same slot in the NHL 24 emulator and walk the checklist top to
+3. Load the same slot in NHL 27 and walk the checklist top to
    bottom.
 4. Record each item's result in the results log: note the tool commit
    (`git rev-parse --short HEAD`) and the game build/version.

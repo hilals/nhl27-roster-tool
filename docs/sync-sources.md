@@ -5,7 +5,7 @@ All ToS/robots checks below were verified **live** on 2026-11-08 via direct
 fetches (theahl.com was Cloudflare-gated for raw curl, so its pages were read
 through the Wayback Machine's raw snapshot `id_` URLs; everything else fetched
 directly). Verdicts that cannot be settled from public documents are marked
-**UNRESOLVED** and routed to the maintainer — per ROADMAP.md §8, the legal
+**UNRESOLVED** and routed to the maintainer — per ROADMAP.md §5, the legal
 verdict must be approved by the maintainer before issue #19 ships a fetcher.
 
 ## 1. Candidates at a glance

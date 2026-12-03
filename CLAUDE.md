@@ -5,7 +5,6 @@ AGENTS.md is the contract; follow it exactly.
 
 ## Project
 Local Python web GUI (run_gui.bat) that edits NHL 27 custom-roster saves through tool/nhlsave.py.
-Its code started from the NHL 24 editor (a separate tool and repo); some docs and UI texts still say NHL 24.
 Repo: C:\Dev\nhl27-roster-tool  (GitHub: hilals/nhl27-roster-tool, private, remote `origin`)
 Game: D:\Games\PS5\NHL 27, played through the Faceoff launcher (do not touch).
 Saves: D:\Games\PS5\NHL 27\Faceoff-v0.40.0\_SaveData\PPSA34063\RosterCustomN
@@ -36,8 +35,8 @@ Slots: RC0 = Main (never use for tests), RC1 = Test.
 - Investigate saves on copies in a scratch folder, never in _SaveData.
 
 ## Status
-History starts fresh on top of the GitHub LICENSE commit (no NHL 24 history; the NHL 24 tool is a separate repo).
+History starts fresh on top of the GitHub LICENSE commit.
 Done and checked in game: NHL 27 saves open and save; X-Factors with levels (Specialist / All-Star / Elite).
-Next: remove NHL 24 leftovers (issues/, ROADMAP/GUI_PLAN/FINDINGS, one-off NHL 24 scripts, "NHL 24" in the UI,
-README and packaging). Known gaps: CSV import and bulk edit of X-Factors, sce_sys/param.bin, the 7 new tables,
-line rewrites refused for ANA/OTT/UTA, portraits (Faceoff has no portrait override).
+The repo names no other game: tests/test_nhl27_names.py fails on any mention, so keep it that way.
+Known gaps (see ROADMAP.md): CSV import and bulk edit of X-Factors, sce_sys/param.bin, the 7 new tables,
+line rewrites refused for ANA/OTT/UTA until Repair line spots, portraits (Faceoff has no portrait override).

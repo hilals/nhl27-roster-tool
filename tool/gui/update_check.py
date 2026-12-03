@@ -10,7 +10,7 @@ import json, urllib.request
 
 import version
 
-REPO = 'hilals/nhl24-roster-tool'
+REPO = 'hilals/nhl27-roster-tool'
 LATEST_API = 'https://api.github.com/repos/%s/releases/latest' % REPO
 RELEASES_PAGE = 'https://github.com/%s/releases' % REPO
 TIMEOUT = 8
@@ -43,7 +43,7 @@ def check(timeout=TIMEOUT):
     """
     req = urllib.request.Request(
         LATEST_API,
-        headers={'User-Agent': 'nhl-24-roster-editor/' + version.__version__,
+        headers={'User-Agent': 'nhl-27-roster-editor/' + version.__version__,
                  'Accept': 'application/vnd.github+json'})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         d = json.load(r)
