@@ -155,4 +155,16 @@ def test_model_edit_sets_a_free_number_refuses_a_taken_one_and_undo_restores_it(
     assert d.player_get(i, 'sVRt') == new and row_number(m, i) == new and i in m.edited
     assert new in [n for n in m.detail(i)['bio']['free_numbers']]
     m.revert(i)
-    assert d.player_get(i, 'sVRt') == old and row_number(m, i) == old
+    assert d.player_get(i, 'sVRt') == old and row_number(m, i) == old and i not in m.edited
+    # the save had him sharing a number with a teammate (Larkin and Evans at 71): undo still brings that number back
+    mate_num = d.player_get(mate, 'sVRt')
+    numbers.set_number(m, i, mate_num); m.num_snap.clear(); m.edited.discard(i)            # the "save" now has the shared number
+    m.edit(i, {'number': new}); m.revert(i)
+    assert d.player_get(i, 'sVRt') == mate_num
+    # a teammate given his old number by an edit since: his new number stays and he is still edited
+    m.edit(i, {'number': new})                                                               # i: mate_num -> new
+    m.edit(mate, {'number': next(n for n in numbers.free_numbers(m, mate) if n not in (mate_num, new))})   # mate_num is free now
+    other = next(p for p in numbers.teammates(m, d.player_get(i, 'dXSB'), but=i) if p != mate and m.rows(p)[0])
+    m.edit(other, {'number': mate_num})                                                      # and taken again by an edit
+    m.revert(i)
+    assert d.player_get(i, 'sVRt') == new and i in m.edited

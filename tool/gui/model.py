@@ -649,12 +649,19 @@ class Model:
                 self.d.db[off:off + T.rs] = new
                 # the whole-row restore bypasses DB.put, so it is noted by hand
                 self.journal.note(T.tag, r, 'row', cur, new, raw=True, off=0, n=T.rs)
-        if i in self.num_snap:          # his old number back, unless a teammate has taken it since
+        keep = False
+        if i in self.num_snap:
+            # his old number back, as the save had it (also when a teammate wore it too, like Larkin and Evans both at 71),
+            # unless a teammate was given that number by an edit since: then it stays and he still counts as edited
             from ops import numbers
-            n = self.num_snap.pop(i)
-            if n not in numbers.worn(self, numbers.team_of(self, i), but=i): numbers.set_number(self, i, n)
+            n = self.num_snap[i]
+            took = [p for p in numbers.teammates(self, numbers.team_of(self, i), but=i)
+                    if self.d.player_get(p, 'sVRt') == n and p in self.num_snap]
+            if took: keep = True
+            else: self.num_snap.pop(i); numbers.set_number(self, i, n)
         if own: self.journal.commit(label='reverted ' + self._pname(i))
-        self.edited.discard(i); self.log = [l for l in self.log if l[0] != i]
+        if not keep: self.edited.discard(i)
+        self.log = [l for l in self.log if l[0] != i]
         self.sidx_touch(i)      # issue #34: values (and the edited flag) came back to what the save had
 
     def ovr_check(self, i, ovr, attrs):
