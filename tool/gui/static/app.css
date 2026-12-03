@@ -243,3 +243,4 @@ button.cmpx:hover:not(:disabled){border-color:var(--bad);color:var(--bad);backgr
 
 .banner{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:10px 16px 0;padding:9px 14px;border-radius:10px;background:var(--accent-soft,#e8f0ff);color:var(--ink);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent)}
 .banner a{color:var(--accent);font-weight:600}.banner button{margin-left:auto}
+.nrList{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:8px 0}.nrPick{display:block;padding:6px 10px;border-bottom:1px solid var(--line);cursor:pointer}.nrPick:hover{background:var(--bg)}

@@ -107,11 +107,30 @@ async function openTeam(t){
       const redeal=r.dressed_skaters!==18||r.dressed_goalies!==2;
       h+='<div class="issues">'+r.issues.map(x=>'<div>⚠ '+esc(x)+'</div>').join('')+(redeal
         ?'<div style="margin-top:6px"><button id="fixBtn" style="font-size:12px" title="Rebuild the lines of this team automatically">Fix lines</button> <small>re-deals the default 18 skaters + 2 goalies from the players who have roster rows</small></div>'
-        :'<div style="margin-top:6px"><small>The lines themselves are fine (18 skaters + 2 goalies dressed), so there is nothing to re-deal. An empty roster row is a free spot that does no harm; a player without a roster row needs another player moved off the team before he can be dressed.</small></div>')+'</div>'}
+        :'<div style="margin-top:6px"><small>The lines themselves are fine (18 skaters + 2 goalies dressed), so there is nothing to re-deal. An empty roster row is a free spot that does no harm. A player without a roster row can be given one with the button below.</small></div>')+'</div>'}
+    if(r.not_dressable.length)h+='<div class="bar" style="margin:6px 10px">'+r.not_dressable.map(p=>`<button class="nrBtn" data-id="${p.id}" title="Pick a player of this team to send down to the farm team; ${esc(p.first+' '+p.last)} takes his roster spot">Give ${esc(p.first+' '+p.last)} a roster spot…</button>`).join(' ')+'</div>';
     for(const g of ['F','D','G']){const L=r.players.filter(p=>p.group===g);const d=L.filter(p=>p.dressed).length;
       h+=`<div class="grp"><span>${G[g]}</span><span>${d} dressed of ${L.length}</span></div>`+L.map(p=>`<div class="prow${p.dressed?'':' off'}" data-id="${p.id}"><span class="dr" title="${p.dressed?'dressed':'not dressed (scratched)'}">${p.dressed?'●':'○'}</span><div>${esc(p.first)} ${esc(p.last)}${p.edited?' <span class="dot">●</span>':''}${XF.chips(p)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('')}
     if(r.not_dressable.length)h+='<div class="grp"><span>On the team but without a roster row (cannot be dressed)</span></div>'+r.not_dressable.map(p=>`<div class="prow off" data-id="${p.id}"><span>–</span><div>${esc(p.first)} ${esc(p.last)}${XF.chips(p)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('');
-    $('#teamDetail').innerHTML=h;$('#linesBtn').onclick=()=>openLines(t);if($('#spotsBtn'))$('#spotsBtn').onclick=()=>repairSpots(t,()=>openTeam(t));if($('#fixBtn'))$('#fixBtn').onclick=async()=>{try{const a=await api('/api/autofix',{team:t});if(a.failed&&a.failed.length){setStatus(a);say(a.message,'warn')}else if(a.unchanged){setStatus(a);say(a.message,'ok')}else opDone(a);openTeam(t)}catch(e){say(e.message,'err')}};
+    $('#teamDetail').innerHTML=h;$('#linesBtn').onclick=()=>openLines(t);document.querySelectorAll('.nrBtn').forEach(b=>b.onclick=()=>giveSpot(+b.dataset.id,t));if($('#spotsBtn'))$('#spotsBtn').onclick=()=>repairSpots(t,()=>openTeam(t));if($('#fixBtn'))$('#fixBtn').onclick=async()=>{try{const a=await api('/api/autofix',{team:t});if(a.failed&&a.failed.length){setStatus(a);say(a.message,'warn')}else if(a.unchanged){setStatus(a);say(a.message,'ok')}else opDone(a);openTeam(t)}catch(e){say(e.message,'err')}};
     document.querySelectorAll('.prow').forEach(el=>el.onclick=()=>{showTab('P');select(+el.dataset.id)})
   }catch(e){$('#teamDetail').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
+}
+// Give a roster spot: a player on the team without a roster row takes the row (and line spots) of a player the user
+// picks, who goes down to the farm team. Pick, preview, then apply as one undoable change.
+async function giveSpot(pid,t){
+  let c;try{c=await api('/api/rosterspot',{id:pid})}catch(e){return say(e.message,'err')}
+  if(!c.farm)return say(c.team+' has no farm team in this roster, so nobody can be sent down.','warn');
+  if(!c.candidates.length)return say('Nobody on '+c.team+' at '+c.name+'\'s position has a roster spot to give up.','warn');
+  const opt=x=>`<label class="nrPick"><input type="radio" name="nrDown" value="${x.id}"> <b>${esc(x.name)}</b> <span class="sub">${esc(x.pos)} ${x.ovr} · ${x.dressed?'dresses':'does not dress'}${x.line_spots?'':' · no line spot'}</span></label>`;
+  modal(`<h3 style="margin-top:0">Give ${esc(c.name)} (${esc(c.pos)} ${c.ovr}) a roster spot on ${esc(c.team)}</h3>
+    <div class="sub">Pick who goes down to ${esc(c.farm_name)} (${esc(c.team)}'s farm team). ${esc(c.name)} takes his roster spot, and his line spots if he has any. Weakest first.</div>
+    <div class="nrList">${c.candidates.map(opt).join('')}</div>
+    <div id="nrPv" class="sub" style="min-height:2.6em;margin:8px 0">Pick a player to see what happens.</div>
+    <div class="bar"><button class="primary" id="nrGo" disabled>Apply</button><button id="mc">Cancel</button></div>`);
+  $('#mc').onclick=closeModal;let down=null;
+  document.querySelectorAll('input[name=nrDown]').forEach(i=>i.onchange=async()=>{down=+i.value;$('#nrGo').disabled=true;$('#nrPv').textContent='Working out what happens…';
+    try{const p=await api('/api/rosterspot',{id:pid,down});if(down!==+i.value)return;$('#nrPv').innerHTML=(p.ok?'':'<span style="color:var(--bad)">')+esc(p.message)+(p.ok?'':'</span>');$('#nrGo').disabled=!p.ok}
+    catch(e){$('#nrPv').innerHTML='<span style="color:var(--bad)">'+esc(e.message)+'</span>'}});
+  $('#nrGo').onclick=async()=>{closeModal();try{opDone(await api('/api/rosterspot',{id:pid,down,apply:true}));openTeam(t)}catch(e){say(e.message,'err')}};
 }

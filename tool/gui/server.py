@@ -559,6 +559,17 @@ class H(BaseHTTPRequestHandler):
                     tn = _move_target(b.get('target'))
                     msg = jop(need(), 'move', lambda: ops.move_to(need(), int(b['id']), tn))
                     return self.send(200, {'message': msg, **status()})
+                if u.path == '/api/rosterspot':
+                    # Give a roster spot: {id} lists who could go down, {id, down} previews (no journal entry),
+                    # {id, down, apply} does it as one journal entry
+                    pid = int(b['id'])
+                    if b.get('down') is None:
+                        return self.send(200, ops.roster_spot_candidates(need(), pid))
+                    down = int(b['down'])
+                    if not b.get('apply'):
+                        return self.send(200, ops.roster_spot_preview(need(), pid, down))
+                    msg = jop(need(), 'move', lambda: ops.roster_spot(need(), pid, down), players=[pid, down])
+                    return self.send(200, {'message': msg, **status()})
 
                 if u.path == '/api/autofix':
                     r = jop(need(), 'fix', lambda: ops.autofix(need(), b.get('team') or None), label='fix lines')

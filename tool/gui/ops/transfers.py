@@ -413,3 +413,115 @@ def move_to(m, pid, target, keep=()):
 def move_preview(m, pid, target):
     """Route wrapper: plan_move() (no writes, no journal entry)."""
     return plan_move(m, pid, target)
+
+
+# ---------------------------------------------------------------------------
+# Give a roster spot: a player who is on an NHL team but holds no roster row
+# there cannot be dressed (Anaheim's Mikael Granlund in the shipped roster).
+# The user picks a player of the same position group on that team who has a
+# row; the picked player's row (with its line spots) goes to the player
+# without one, and the picked player moves to the club's farm team through
+# the issue #13 move engine (which says who, if anyone, has to make room
+# there). One undoable change; a failure puts every write back.
+
+def _active_rows(m, i):
+    d = m.d
+    return [r for r in d.roster_row(i) if d.get(d.E, d.ef, r, 'toWX') > 0]
+
+def _spot_setup(m, pid):
+    """(team number, Team, farm team number or None) for a player on an NHL team without a roster row; raises otherwise."""
+    d = m.d; t = d.player_get(pid, 'dXSB')
+    if not 1 <= t <= 32:
+        raise ValueError('%s is not on an NHL team' % _label(m, pid))
+    if _active_rows(m, pid):
+        raise ValueError('%s already has a roster spot' % _label(m, pid))
+    from .sync_ops import _ahl
+    farm = next((t0 + 1 for t0, p in _ahl(m).parent.items() if p == t), None)
+    return t, lineup.Team(m, t - 1), farm
+
+def roster_spot_candidates(m, pid):
+    """Who on the player's team could go down to make room for him: same position group, holding a roster row on the
+    team; weakest first."""
+    t, tm, farm = _spot_setup(m, pid); d = m.d
+    g = lineup.group(m.summary(pid)['pos'])
+    out = []
+    for i in range(d.P.n):
+        if i == pid or not m.names[i][1] or d.player_get(i, 'dXSB') != t: continue
+        if lineup.group(m.summary(i)['pos']) != g: continue
+        r = tm.row_of(i)
+        if r is None: continue
+        s = m.summary(i)
+        out.append({'id': i, 'name': _label(m, i), 'pos': s['pos'], 'ovr': s.get('ovr'), 'dressed': bool(tm.g(r, tm.on)),
+                    'line_spots': len([b for b in tm.flags(r) if b in lineup.ALL_TAGS])})
+    out.sort(key=lambda c: (c['ovr'] or 0, c['name']))
+    s = m.summary(pid)
+    return {'id': pid, 'name': _label(m, pid), 'pos': s['pos'], 'ovr': s.get('ovr'), 'team': sync.TEAM_NAME.get(t - 1),
+            'farm': farm, 'farm_name': _target_name(m, farm) if farm else None, 'candidates': out}
+
+def _give_spot(m, pid, down, farm, tm):
+    """The writes: pid takes down's row (ZBac key, line spots, dressed bit stay with the row); down, now without a row,
+    moves to the farm team. -> (had line spots, dressed, the farm move's message)."""
+    d = m.d
+    r = tm.row_of(down)
+    if r is None: raise ValueError('%s has no roster spot on this team' % _label(m, down))
+    spots = len([b for b in tm.flags(r) if b in lineup.ALL_TAGS]); dressed = bool(tm.g(r, tm.on))
+    lineup.remap_in(tm, pid, down)               # down is a free agent now, pid holds the row
+    d._maps = None
+    msg = move_to(m, down, farm)
+    d.player_put(down, 'dbBW', tm.t + 1)         # sent down by the club: he stays its player (owner = the NHL club)
+    return spots, dressed, msg
+
+def roster_spot_preview(m, pid, down):
+    """What roster_spot() would do, without leaving any change: the writes are made and put back."""
+    t, tm, farm = _spot_setup(m, pid)
+    out = {'id': pid, 'down': down, 'ok': False, 'message': ''}
+    if farm is None:
+        out['message'] = "%s has no farm team in this roster, so nobody can be sent down" % sync.TEAM_NAME.get(t - 1)
+        return out
+    d = m.d; snap = bytes(d.db); edited = set(m.edited); nlog = len(m.log)
+    j = getattr(d, 'journal', None); cur = j._cur if j is not None else None
+    if j is not None: j._cur = None              # nothing of the trial run is recorded
+    try:
+        spots, dressed, msg = _give_spot(m, pid, down, farm, tm)
+        out.update(ok=True, message=_spot_text(m, pid, down, tm, spots, dressed, msg))
+    except Exception as e:
+        out['message'] = "Can't do this: %s" % e
+    finally:
+        d.db[:] = snap; d._maps = None; d.__dict__.pop('_next_oaz', None)
+        m.edited.clear(); m.edited.update(edited); del m.log[nlog:]
+        if j is not None: j._cur = cur
+        m.sidx_structural()
+    return out
+
+def _spot_text(m, pid, down, tm, spots, dressed, farm_msg):
+    what = 'roster spot and line spots' if spots else 'roster spot'
+    s = '%s takes %s\'s %s on %s' % (_label(m, pid), _label(m, down), what, sync.TEAM_NAME.get(tm.t))
+    s += ', so he plays where %s played.' % _label(m, down) if dressed else '.'
+    return s + ' ' + farm_msg
+
+def roster_spot(m, pid, down):
+    """Give pid (on an NHL team, without a roster row) the roster row of `down` (same team and position group), and
+    send `down` to the club's farm team. On any failure every write is put back."""
+    t, tm, farm = _spot_setup(m, pid)
+    if farm is None:
+        raise ValueError("%s has no farm team in this roster, so nobody can be sent down" % sync.TEAM_NAME.get(t - 1))
+    if down not in {c['id'] for c in roster_spot_candidates(m, pid)['candidates']}:
+        raise ValueError('%s cannot make room for %s: pick a player of the same position group with a roster spot on %s'
+                         % (_label(m, down), _label(m, pid), sync.TEAM_NAME.get(t - 1)))
+    d = m.d
+    j = getattr(d, 'journal', None); mk = j.mark() if j is not None else None
+    snap = bytes(d.db) if mk is None else None
+    edited = set(m.edited); nlog = len(m.log)
+    try:
+        spots, dressed, msg = _give_spot(m, pid, down, farm, tm)
+        if _active_rows(m, pid) == [] or tm.row_of(pid) is None:
+            raise ValueError('%s did not end up with a roster spot' % _label(m, pid))
+    except Exception:
+        if mk is not None: j.rollback_to(mk)
+        else: d.db[:] = snap
+        d._maps = None; d.__dict__.pop('_next_oaz', None)
+        m.edited.clear(); m.edited.update(edited); del m.log[nlog:]
+        raise
+    _mark(m, [pid, down], 'Roster spot', '%s in, %s to the farm team' % (_label(m, pid), _label(m, down)))
+    m.sidx_structural()
+    return _spot_text(m, pid, down, tm, spots, dressed, msg)
