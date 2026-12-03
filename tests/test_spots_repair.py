@@ -127,6 +127,28 @@ def test_a_failed_repair_changes_nothing(monkeypatch):
     assert m.journal.commit() is None and bytes(m.d.db) == before
 
 
+def test_a_change_that_ends_where_it_started_leaves_no_pending_entry():
+    """A lineup re-deal clears every line marker and sets it again: on OTT an unchanged lineup was 228 pending changes."""
+    m = one()
+    b = spot_flags(m, 0)[0]
+    m.journal.begin('fix')
+    put(m, 0, b, 0); put(m, 0, b, 1)                     # off and on again
+    assert m.journal.commit() is None
+    m.journal.begin('fix')
+    put(m, 0, b, 0); put(m, 0, b, 1); put(m, 0, b, 0)    # the net change is one field, recorded once
+    e = m.journal.commit()
+    assert [(f['field'], f['old'], f['new']) for f in e['fields']] == [(b, 1, 0)]
+
+
+def test_fix_lines_on_lines_that_are_in_order_says_nothing_changed():
+    m = one()
+    before = bytes(m.d.db)
+    m.journal.begin('fix')
+    r = ops.autofix(m, '1')
+    assert m.journal.commit() is None and bytes(m.d.db) == before
+    assert r['unchanged'] is True and r['message'] == "1's lines are already in order, so nothing was changed."
+
+
 def test_the_lines_report_offers_the_repair():
     m = one()
     for b in spot_flags(m, 0): put(m, 0, b, 0)

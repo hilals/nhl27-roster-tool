@@ -417,9 +417,18 @@ class Model:
         """
         blocks, occ, norow, on, slots = idx; d = self.d; E = d.E
         players = []; empty = 0
+        # a row no NHL player holds may still be bound to a player of another league (Ottawa's leftover row is
+        # Rasmus Ekstrom's, who plays in the ECHL): that row is not free, so it is not counted as an empty roster row
+        loose = [r for r in blocks[t] if not occ.get(r)]
+        owner = {}
+        if loose and hasattr(d, 'L'):
+            import lineup
+            owner = lineup._row_players(self, loose)
         for r in blocks[t]:
             ps = occ.get(r) or []
-            if not ps: empty += 1; continue
+            if not ps:
+                if owner.get(r) is None: empty += 1
+                continue
             for p in ps:
                 s = self.summary(p)
                 s['row'] = r; s['dressed'] = bool(d.get(E, d.ef, r, on))
