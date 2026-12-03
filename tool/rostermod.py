@@ -1,4 +1,4 @@
-"""Helpers to edit a decoded NHL 24 DB (bytearray) - players, jerseys, team moves."""
+"""Helpers to edit a decoded NHL 27 DB (bytearray) - players, jerseys, team moves."""
 import struct
 from edb import load_by_tag, intfields
 
@@ -6,7 +6,7 @@ FIRST_NAME, LAST_NAME = 'HdeP', 'QbMR'   # ubPc string fields (type 0)
 
 def name_layout(pf):
     """(first byte, last byte, length) of the name strings in a ubPc record, from the
-    table's own field list: NHL 24 has them at bytes 51/76, NHL 27 at 47/72, 25 bytes each."""
+    table's own field list: NHL 27 has them at bytes 47/72, the older layout at 51/76, 25 bytes each."""
     out = []
     for tag in (FIRST_NAME, LAST_NAME):
         _, typ, off, bits = pf[tag]

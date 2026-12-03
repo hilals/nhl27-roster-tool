@@ -68,7 +68,7 @@ def _specs(teams=TEAMS):
                           ('qFnd', 64, 16), ('gkKW', 96, 4),
                           ('YKzW', 112, 8), ('tTfW', 120, 8),
                           ('ccjU', 128, 8), ('vgWu', 136, 8),
-                          # name strings (type 0) at the NHL 24 byte offsets 51 / 76;
+                          # name strings (type 0) at the older layout's byte offsets 51 / 76;
                           # rostermod reads their position from these entries
                           ('HdeP', NAME_OFFSETS[0] * 8, NAME_LEN * 8, 0),
                           ('QbMR', NAME_OFFSETS[1] * 8, NAME_LEN * 8, 0)]),
@@ -114,7 +114,7 @@ def make_synthetic_db(teams=None):
         off += 40 + 16 * len(spec[3]) + spec[2] * spec[1] + 4
     blob = bytearray(0x1b8 + off)  # zeroed; unvalidated bytes stay zero (spike doc, section c)
     assert len(specs) == 52, 'the 0x1b8 table base below assumes 52 tables'
-    struct.pack_into('<I', blob, 0x10, len(specs))  # table count (edb.table_count); NHL 24 saves hold 52 here
+    struct.pack_into('<I', blob, 0x10, len(specs))  # table count (edb.table_count); older saves hold 52 here, NHL 27 saves 59
 
     for i, (spec, o) in enumerate(placed):
         tag, rs, n, fields = spec

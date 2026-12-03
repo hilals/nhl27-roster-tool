@@ -51,7 +51,7 @@ def plain_labels(monkeypatch):
 def bk_tree(tmp_path):
     """A game folder with two dummy slots and a RosterBackups folder to seed."""
     game = tmp_path / "game"
-    saves = game / "user" / "home" / "1000" / "savedata" / "CUSA37933"
+    saves = game / "user" / "home" / "1000" / "savedata" / "PPSA34063"
     for n in ("RosterCustom0", "RosterCustom5"):
         slot = saves / n
         slot.mkdir(parents=True)

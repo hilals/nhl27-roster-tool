@@ -21,7 +21,7 @@ class Table:
 DIR0 = 0x18   # first table-directory entry (4-byte tag + u32 offset from the table base)
 
 def table_count(x):
-    """Number of tables, read from the u32 at 0x10 of the TDB header (NHL 24: 52, NHL 27: 59)."""
+    """Number of tables, read from the u32 at 0x10 of the TDB header (NHL 27: 59; older saves: 52)."""
     return struct.unpack_from('<I', x, 0x10)[0]
 
 def table_base(x):

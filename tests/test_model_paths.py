@@ -35,8 +35,8 @@ def model_state():
 
 @pytest.fixture
 def slot_tree(tmp_path):
-    """<game>/user/home/1000/savedata/CUSA37933 with dummy slots inside."""
-    saves = tmp_path / "game" / "user" / "home" / "1000" / "savedata" / "CUSA37933"
+    """<game>/user/home/1000/savedata/PPSA34063 with dummy slots inside (the emulator layout find_saves also accepts)."""
+    saves = tmp_path / "game" / "user" / "home" / "1000" / "savedata" / "PPSA34063"
     for n in ("RosterCustom3", "RosterCustom4", "RosterCustom5", "RosterCustom6", "RosterCustom7"):
         slot = saves / n
         slot.mkdir(parents=True)
@@ -62,7 +62,7 @@ def test_find_saves_from_savedata_folder(model_state, slot_tree):
     assert os.path.abspath(model.find_saves(str(slot_tree["savedata"]))) == os.path.abspath(str(slot_tree["saves"]))
 
 
-def test_find_saves_from_cusa_folder(model_state, slot_tree):
+def test_find_saves_from_title_id_folder(model_state, slot_tree):
     assert os.path.abspath(model.find_saves(str(slot_tree["saves"]))) == os.path.abspath(str(slot_tree["saves"]))
 
 

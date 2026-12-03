@@ -1,7 +1,6 @@
 import sys,os,struct
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import nhlsave
-S=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','user','home','1000','savedata','CUSA37933')+os.sep   # works on Windows and Linux
 TAB=[]
 for i in range(256):
     c=i<<24
@@ -24,8 +23,9 @@ def check(db):
         if struct.unpack_from('<I',db,end)[0]!=crc(db[t+40:end]): bad.append(tag.decode()+':t')
     return bad
 if __name__=='__main__':
+    # usage: python verify_crc.py <slot folder> [<slot folder> ...]   (a copy, e.g. ...\_SaveData\PPSA34063\RosterCustom1)
     for s in sys.argv[1:]:
-        try: db=bytes(nhlsave.Roster(S+s).db)
+        try: db=bytes(nhlsave.Roster(s).db)
         except Exception as e: print(s,'load error',e); continue
         print(s,'bad:',check(db))
 

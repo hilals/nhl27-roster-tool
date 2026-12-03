@@ -1,4 +1,4 @@
-"""The app says NHL 27, not NHL 24 (the code started from the NHL 24 editor), and the roster package installs into the
+"""The app says NHL 27 and nothing else, and the roster package installs into the
 NHL 27 Faceoff save folder: <Faceoff>\\_SaveData\\PPSA34063\\RosterCustomN, keeping the target slot's own sce_sys."""
 import io
 import os
@@ -14,18 +14,28 @@ sys.path.insert(0, os.path.join(_ROOT, "tool", "gui"))
 import model
 import ops
 
+OLD = re.compile(r"nhl[ -]?2" + "4|CUS" + "A3", re.I)   # split so this file does not match itself
 
-def test_nothing_the_app_shows_says_nhl_24():
-    gui = os.path.join(_ROOT, "tool", "gui")
+
+_TEXT = (".py", ".html", ".js", ".css", ".md", ".txt", ".bat", ".ps1", ".yml", ".yaml", ".json", ".toml", ".cfg", ".ini")
+_SKIP = {".git", "data", "__pycache__", ".pytest_cache", ".ruff_cache", "dist", "build", "python", "update"}
+
+
+def test_the_repo_names_no_other_game():
+    """Code, tests, docs, packaging and CI only speak of NHL 27 (data/ holds local, git-ignored files)."""
     hits = []
-    for root, _, files in os.walk(gui):
+    for root, dirs, files in os.walk(_ROOT):
+        dirs[:] = [d for d in dirs if d not in _SKIP or (root == _ROOT and d == "data")]
         for f in files:
-            if f.endswith((".py", ".html", ".js", ".css")):
-                p = os.path.join(root, f)
-                with open(p, encoding="utf8") as fh:
-                    for n, line in enumerate(fh, 1):
-                        if re.search(r"NHL ?24|nhl24", line):
-                            hits.append("%s:%d" % (os.path.relpath(p, _ROOT), n))
+            if not f.endswith(_TEXT) or f == "config.json":
+                continue
+            if os.path.basename(root) == "data" and f != "README.md":    # local data files, never committed
+                continue
+            p = os.path.join(root, f)
+            with open(p, encoding="utf8", errors="replace") as fh:
+                for n, line in enumerate(fh, 1):
+                    if OLD.search(line):
+                        hits.append("%s:%d" % (os.path.relpath(p, _ROOT), n))
     assert hits == []
 
 

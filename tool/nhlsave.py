@@ -1,4 +1,4 @@
-"""NHL 24 (PS4/shadPS4) save container: chunk chain + LZ4 frame + EA DB."""
+"""NHL 27 roster save container: chunk chain + LZ4 frame + EA DB."""
 import struct, lz4.block as lb, xxhash, json, os, shutil
 
 MAGIC = b'\x04\x22\x4d\x18'

@@ -2,7 +2,7 @@
 
 make_synthetic_db() builds a tiny TDB blob in memory - no EA data, no files,
 no game (docs/synthetic-fixture-spike.md). These tests therefore run on any
-machine; NHL24_TEST_SAVE plays no part in them.
+machine; NHL27_TEST_SAVE plays no part in them.
 
 Every test builds a fresh blob and a fresh DB: DB caches the roster-row maps
 in _maps (rostermod.py:42-51) and the line tests mutate the blob, so shared

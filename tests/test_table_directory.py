@@ -1,6 +1,6 @@
 """The table count comes from the TDB header (u32 at 0x10), not a fixed 52.
 
-NHL 24 saves hold 52 tables, NHL 27 saves 59, and NHL 27 stores the directory
+Older saves hold 52 tables, NHL 27 saves 59, and NHL 27 stores the directory
 in a different order from save to save. These tests build small synthetic DBs
 with any table count and order and check loading and the CRC rewrite.
 """
@@ -50,7 +50,7 @@ class TableDirectoryTest(unittest.TestCase):
             self.assertEqual(edb.table_base(db), 0x18 + 8 * n)
             self.assertEqual(len(edb.load_by_tag(bytes(db))), n)
 
-    def test_nhl24_base_is_unchanged(self):
+    def test_52_table_base_is_unchanged(self):
         db = make_db(['T%03d' % i for i in range(52)])
         self.assertEqual(edb.table_base(db), 0x1b8)
 

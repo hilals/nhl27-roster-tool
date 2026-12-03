@@ -5,7 +5,7 @@ TEAMS = "ANA BOS BUF CAR CBJ CGY CHI COL DAL DET EDM FLA LAK MIN MTL NJD NSH NYI
 
 def fetch(tri, timeout=20, hands=None):
     url = f'https://api-web.nhle.com/v1/roster/{tri}/current'
-    with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'nhl24-roster-sync'}), timeout=timeout) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'nhl27-roster-sync'}), timeout=timeout) as r:
         j = json.load(r)
     out = []
     for grp in ('forwards', 'defensemen', 'goalies'):

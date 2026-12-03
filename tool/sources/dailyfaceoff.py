@@ -16,7 +16,7 @@ import lineup, sync
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, '..', '..', 'data', 'dfo_cache.json')   # issue #17: this file moved one level deeper
 URL = 'https://www.dailyfaceoff.com/teams/%s/line-combinations'
-UA = 'Mozilla/5.0 (NHL 24 roster editor; personal use)'
+UA = 'Mozilla/5.0 (NHL 27 roster editor; personal use)'
 ALIAS = {'MON': 'MTL', 'NAS': 'NSH', 'NJ': 'NJD', 'LA': 'LAK', 'SJ': 'SJS', 'TB': 'TBL', 'VEG': 'VGK', 'WAS': 'WSH', 'CLB': 'CBJ', 'WIN': 'WPG', 'UTAH': 'UTA', 'ARI': 'UTA'}
 OUT = ('ir', 'out', 'ltir', 'suspended')               # injury statuses that get a player scratched
 PP_SLOTS = ('C', 'LD', 'LW', 'RW', 'RD')               # slot positions in the game's order (see lineup.MODE)

@@ -212,7 +212,7 @@ def add_skater(d, sk, tmpl, rec, team0, number=None, abilities=None, log=print, 
     # dSvy
     r = _append_copy(d, D, rt); d.put(D, sk.f, r, 'wBIz', w)
     for c in ABILITY_COLS:
-        if c in sk.f: d.put(D, sk.f, r, c, (abilities or {}).get(c, 0))   # NHL 24 columns; NHL 27 has none of them
+        if c in sk.f: d.put(D, sk.f, r, c, (abilities or {}).get(c, 0))   # older-format columns; NHL 27 has none of them
     _clear_xf27(lambda t, v: d.put(D, sk.f, r, t, v), sk.f)
     sk.byw[w] = r
     # xmja (appearance)

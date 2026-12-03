@@ -1,6 +1,6 @@
 # Data Directory: Provenance, Audit & Regeneration Matrix
 
-This directory contains cached API responses, data mappings, and local working files used by the NHL 24 roster tools.
+This directory contains cached API responses, data mappings, and local working files used by the NHL 27 roster tools.
 
 In accordance with [DATA_POLICY.md](../DATA_POLICY.md) and project principles in `ROADMAP.md` and `AGENTS.md`, **no EA proprietary data, player ratings, save files, or unlicensed scraped datasets may be committed or redistributed**.
 
@@ -20,7 +20,7 @@ In accordance with [DATA_POLICY.md](../DATA_POLICY.md) and project principles in
 | `dfo_cache.json` | Daily Faceoff line combinations | `tool/sources/dailyfaceoff.py` (`fetch_all()`) | **No** | Transient local web cache. Regenerated via GUI Tools tab (**Daily Faceoff Sync**). |
 | `dfo_lines.py` | Daily Faceoff (scraped 2026-10-20) | Scraped static dictionary (superseded by dynamic sync in `tool/sources/dailyfaceoff.py`) | **No** | Static snapshot of lines used by `tool/dfo_apply.py`. Third-party scraped data. |
 | `draft_picks.txt` | NHL Draft API (`api-web.nhle.com/v1/draft/picks`) | Script fetch for 2024–2026 draft rounds | **No** | Cached draft data used by `tool/prospects_apply.py`. Regenerable from public API. |
-| `ea.txt` | EA Sports NHL 24 / NHL 27 | Extracted game memory/database dumps (no generator script) | **No** | Proprietary EA player attributes, ratings, and X-Factors. Must never be committed or published. |
+| `ea.txt` | EA Sports NHL 27 | Extracted game memory/database dumps (no generator script) | **No** | Proprietary EA player attributes, ratings, and X-Factors. Must never be committed or published. |
 | `ea300.txt` | EA Sports NHL 27 Ratings Site | Scraped from `ea.com/games/nhl/ratings` | **No** | Proprietary EA top 300 ratings list. Must never be committed or published. |
 | `ea_attr_extra.txt` | EA Sports game attribute dumps | Extracted save attribute arrays | **No** | Proprietary EA attribute arrays. Must never be committed or published. |
 | `mtl.txt` | NHL Public Web API (Montreal) | Early test script calling `nhlapi.fetch('MTL')`; obsolete | **No** | Early development test snapshot. Superseded by `api32.txt`. |

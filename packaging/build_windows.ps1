@@ -50,11 +50,11 @@ Expand-Archive -Path $tmpZip -DestinationPath $stage -Force
 Remove-Item $tmpZip
 
 # 4. strip development-only files out of the stage
-foreach ($d in @('.github', '.pytest_cache', '.ruff_cache', 'packaging', 'tests', 'issues', '.qwen')) {
+foreach ($d in @('.github', '.pytest_cache', '.ruff_cache', 'packaging', 'tests', '.qwen')) {
     $p = Join-Path $stage $d
     if (Test-Path $p) { Remove-Item $p -Recurse -Force }
 }
-foreach ($f in @('AGENTS.md', 'CLAUDE.md', 'FINDINGS_AND_FIX.md', 'GUI_PLAN.md', 'requirements-dev.txt',
+foreach ($f in @('AGENTS.md', 'CLAUDE.md', 'requirements-dev.txt',
                  'ROADMAP.md', 'DATA_POLICY.md', '.gitignore')) {
     $p = Join-Path $stage $f
     if (Test-Path $p) { Remove-Item $p -Force }

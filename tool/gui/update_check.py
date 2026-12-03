@@ -43,7 +43,7 @@ def check(timeout=TIMEOUT):
     """
     req = urllib.request.Request(
         LATEST_API,
-        headers={'User-Agent': 'nhl-24-roster-editor/' + version.__version__,
+        headers={'User-Agent': 'nhl-27-roster-editor/' + version.__version__,
                  'Accept': 'application/vnd.github+json'})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         d = json.load(r)

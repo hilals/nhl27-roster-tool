@@ -1,19 +1,15 @@
 <div align="center">
 
-# NHL 24 Roster Editor
+# NHL 27 Roster Editor
 
-**A local, browser-based editor for NHL 24 custom-roster saves.**
+**A local, browser-based editor for NHL 27 custom-roster saves.**
 Edit players, X-Factors and lines, sync real-world rosters, run the offseason, and undo anything, with a backup before every save.
 
 ![Windows](https://img.shields.io/badge/platform-Windows-0078d4)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
-[![CI](https://github.com/hilals/nhl24-roster-tool/actions/workflows/ci.yml/badge.svg)](https://github.com/hilals/nhl24-roster-tool/actions/workflows/ci.yml)
+[![CI](https://github.com/hilals/nhl27-roster-tool/actions/workflows/ci.yml/badge.svg)](https://github.com/hilals/nhl27-roster-tool/actions/workflows/ci.yml)
 ![No cloud](https://img.shields.io/badge/runs-100%25%20on%20your%20PC-2ea44f)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20the%20project-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/hishak)
-
-<img src="docs/images/players-editor.png" alt="The Players tab: a searchable list on the left, the player editor on the right" width="900">
-
-<sub>Screenshots show sample data: every player name in them has been replaced.</sub>
 
 </div>
 
@@ -21,7 +17,7 @@ Edit players, X-Factors and lines, sync real-world rosters, run the offseason, a
 
 ## What it is
 
-A tool for NHL 24 on PC (including the shadPS4 setup). It opens your custom-roster saves, lets you change almost everything on a player card, keeps lines and rosters legal, and writes the save back safely. It runs on your own machine as a small local web page; nothing is uploaded.
+A tool for NHL 27 (PS5 saves, played on PC through the Faceoff launcher). It opens your custom-roster saves, lets you change almost everything on a player card, keeps lines and rosters legal, and writes the save back safely. It runs on your own machine as a small local web page; nothing is uploaded.
 
 ## Features
 
@@ -37,10 +33,6 @@ A tool for NHL 24 on PC (including the shadPS4 setup). It opens your custom-rost
 - Every league the save contains: NHL, AHL, ECHL, CHL and the European leagues. Rosters are checked against each league's standard (18 skaters and 2 goalies dressed).
 - **Full line editor:** even strength, power play, penalty kill, 4-on-4, 3-on-3, extra attacker and shootout order. Auto-fix re-deals a flagged team.
 
-<p align="center"><img src="docs/images/team-roster.png" alt="A team page with dressed players and X-Factor chips" width="800"></p>
-
-<p align="center"><img src="docs/images/lines-editor.png" alt="The line editor" width="800"></p>
-
 ### Sync with the real world
 - **Daily Faceoff:** pull current lines, power play and penalty kill for all 32 teams. Injured players are scratched automatically.
 - **AHL rosters:** fetch the live clubs from the official feed and preview every move, release and new player before applying.
@@ -50,15 +42,11 @@ A tool for NHL 24 on PC (including the shadPS4 setup). It opens your custom-rost
 ### Offseason wizard
 Age everyone, retire veterans, add the draft class from a file, assign draftees to their clubs, fix unsigned players, and refill every team's lines, as six optional steps. Each one has a preview and is one undo step.
 
-<p align="center"><img src="docs/images/offseason-wizard.png" alt="The offseason wizard" width="800"></p>
-
 ### Safety first
 - **Nothing is written until you press Save.** Every edit sits in a review list you can inspect.
 - **Undo, redo and per-change revert**, including changes you made earlier in the session.
 - **A backup before every save.** Your Main roster slot asks twice. Backups can be restored, or sent to the Recycle Bin, never permanently deleted.
 - **A change journal** is written next to each save, so you can see later what a save changed.
-
-<p align="center"><img src="docs/images/review-changes.png" alt="The review-changes list with undo and revert" width="800"></p>
 
 ### Share and bulk tools
 - **Export and import** every player as CSV, edit in a spreadsheet, import with a preview.
@@ -68,12 +56,12 @@ Age everyone, retire veterans, add the draft class from a file, assign draftees 
 
 ## Install (one-click Windows package)
 
-1. Download the latest **`nhl24-roster-editor-v….zip`** from the [Releases page](https://github.com/hilals/nhl24-roster-tool/releases).
+1. Download the latest **`nhl27-roster-editor-v….zip`** from the [Releases page](https://github.com/hilals/nhl27-roster-tool/releases).
 2. Extract it anywhere. The folder contains the tool and the Python it runs on; there is nothing to install.
-3. Double-click **`run_gui.bat`**. If the editor does not find your game, type or browse to the game folder (the one that contains `user\home`).
+3. Double-click **`run_gui.bat`**. If the editor does not find your saves, type or browse to your Faceoff folder (the one that contains `_SaveData`).
 4. Open **http://127.0.0.1:8765** in your browser.
 
-You need at least one Custom Roster saved in NHL 24 first (the game creates it when you save a roster to a Custom Roster slot; the editor says so if it finds none). Use the free test slots (`RosterCustom5` and `RosterCustom6`) until you are comfortable. If the window closes immediately, install the [Visual C++ Redistributable 2015-2022 (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) and try again. When a new version is out, the editor shows a notice at the top. In the Windows package it has an **Update now** button that downloads the new version, checks it, restarts the editor and keeps your settings (the old version is kept in the `update` folder). The full manual is [GUI_README.md](GUI_README.md).
+You need at least one Custom Roster saved in NHL 27 first (the game creates it when you save a roster to a Custom Roster slot; the editor says so if it finds none). Use a spare slot (for example Custom Roster 2, `RosterCustom1`) until you are comfortable. If the window closes immediately, install the [Visual C++ Redistributable 2015-2022 (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) and try again. When a new version is out, the editor shows a notice at the top. In the Windows package it has an **Update now** button that downloads the new version, checks it, restarts the editor and keeps your settings (the old version is kept in the `update` folder). The full manual is [GUI_README.md](GUI_README.md).
 
 <details>
 <summary><b>Run from source (development)</b></summary>
@@ -82,7 +70,7 @@ Requires Python 3.10+.
 
 - Start: `run_gui.bat` (installs `lz4` and `xxhash` on first run).
 - Development dependencies: `pip install -r requirements-dev.txt`.
-- Tests: `python -m pytest`. The real-save tests also need `NHL24_TEST_SAVE` pointing at a **test** slot (`RosterCustom5` or `RosterCustom6`), never your Main slot.
+- Tests: `python -m pytest`. The real-save tests also need `NHL27_TEST_SAVE` pointing at a **test** slot (for example `RosterCustom1`), never your Main slot (`RosterCustom0`).
 - Lint: `ruff check --select F821,E9 tool scripts tests`.
 
 The frontend is plain HTML, CSS and JavaScript with no build step.
@@ -98,7 +86,7 @@ Tag `vYYYY.MM` (or `vYYYY.MM.N` for a second release in the same month; matching
 
 ## Status and limits
 
-The editor is under active development, and the test suite covers the save format, lines, syncs and the offseason wizard on synthetic data. Not everything has been confirmed inside the game yet, so **try changes on a spare roster slot first**. Known limits are listed in [GUI_README.md](GUI_README.md#known-limits), and contracts are not decoded yet. The roadmap is in [ROADMAP.md](ROADMAP.md).
+The editor is under active development, and the test suite covers the save format, lines, syncs and the offseason wizard on synthetic data. Not everything has been confirmed inside the game yet, so **try changes on a spare roster slot first**. Known limits are listed in [GUI_README.md](GUI_README.md#known-limits): contracts are not decoded yet, and custom portraits do not show in game under Faceoff. The roadmap is in [ROADMAP.md](ROADMAP.md).
 
 ## Privacy and data
 
@@ -111,4 +99,4 @@ The editor is free to use. If it saved you time or made your roster better, you 
 
 ## Disclaimer
 
-This is an independent fan project. It is not affiliated with or endorsed by EA, the NHL or the NHLPA. NHL 24 and the other names, logos and game content belong to their owners. You need your own copy of the game, and you edit your own saves at your own risk.
+This is an independent fan project. It is not affiliated with or endorsed by EA, the NHL or the NHLPA. NHL 27 and the other names, logos and game content belong to their owners. You need your own copy of the game, and you edit your own saves at your own risk.

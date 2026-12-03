@@ -60,18 +60,18 @@ GK_CODES = {200: 'Last Stand', 201: 'Dialed In', 206: 'Light Work', 209: 'Tip Ja
 def _nk(s): return ''.join(ch for ch in s.lower() if ch.isalnum())
 XF_BY_NAME = {_nk(v): k for k, v in XF_CODES.items()}
 XF_BY_NAME[_nk('One T')] = 14
-XF_BY_NAME[_nk('Backhand Beauty')] = 24           # NHL 27 name of NHL 24's Beauty Backhand
-XF_BY_NAME[_nk('Natural Born Leader')] = 44       # NHL 27 name of NHL 24's Born Leader
+XF_BY_NAME[_nk('Backhand Beauty')] = 24           # EA's name for Beauty Backhand
+XF_BY_NAME[_nk('Natural Born Leader')] = 44       # EA's name for Born Leader
 GK_BY_NAME = {_nk(v): k for k, v in GK_CODES.items()}                                    # EA spells it "One T"
-# NHL 27 abilities that NHL 24 does not have -> closest NHL 24 ability by what it does (first candidate the player does not already have).
-#   27 text                                        24 stand-in
+# EA abilities that the older gold/silver X-Factor format does not have -> the closest ability it has, by what it does (first candidate the player does not already have).
+#   EA text                                        stand-in
 XF_FALLBACK = {_nk('Quick Release'): ['Heatseeker'],              # extra fast release, wrist+snap shots   -> better wrist and snap shots
                _nk('Rocket'): ['Thunder Clap'],                   # extremely heavy slap shots              -> better slap shots
                _nk('Pressure+'): ['Born Leader'],                 # shots build bonus pressure/momentum     -> team energy boost
                _nk('Warrior'): ['Ice Pack'],                      # resilient, pain-resistant performance   -> better shot blocking
                _nk('Spark Plug'): ['Truculence', 'Bouncer'],      # hits that boost pressure and speed      -> harder-hitting
                _nk('Hipster'): ['Truculence', 'Back At Ya']}      # devastating hip checks                  -> harder-hitting
-# no NHL 24 equivalent: Second Wind (instant stamina recovery)
+# no stand-in: Second Wind (instant stamina recovery)
 XF_SILVER = ['RRDb', 'ndGk', 'uSTl', 'sWCm', 'tPzs']
 XF_GOLD_PREF = ['Wheels', 'Elite Edges', 'Third Eye', 'Shnipe', "Stick 'Em Up", "It's Tricky", 'Tape To Tape', 'One Tee', 'Unstoppable Force', 'Backhand Beauty']  # preferred gold when the old gold is not in EA's list
 
@@ -81,12 +81,12 @@ XF_OVERRIDES = {20192: (20, [14, 16]),
                 22759: (4, [3, 44])}   # Slafkovsky: gold Unstoppable Force, silver Big Rig + Born Leader (stand-in for Pressure+)      # Caufield: gold Shnipe, silver One Tee + Make It Snappy
 
 def apply_xf(d, T, f, r, e, log=None):
-    """EA lists up to 3 abilities (no gold/silver split, some names do not exist in NHL 24).
+    """EA lists up to 3 abilities (no gold/silver split, some names do not exist in the older gold/silver X-Factor format).
     Abilities that exist -> written; the old gold tier is kept (EA ability if it is in the list, else the best EA one);
     slots for EA abilities the game does not have are filled with the player's old abilities."""
     names = e.get('abilities') or []
     if not names: return False
-    if f and 'JGFa' not in f: return False    # NHL 27: X-Factor columns not decoded yet
+    if f and 'JGFa' not in f: return False    # NHL 27 saves have no JGFa: their X-Factors are written by the player editor
     old_g = d.get(T, f, r, 'JGFa'); old_s = [d.get(T, f, r, c) for c in XF_SILVER]; old_s = [c for c in old_s if c]
     M = []
     for n in names:
@@ -112,7 +112,7 @@ def apply_xf(d, T, f, r, e, log=None):
         if pref: gold = pref[0]
         elif e.get('ovr', 0) >= 90 and M: gold = M[0]
     silver = [c for c in M if c != gold] + F
-    u -= len(F)                                                   # abilities replaced by their closest NHL 24 equivalent
+    u -= len(F)                                                   # abilities replaced by their closest stand-in
     for c in old_s:                                               # substitutes for unknown EA abilities
         if u <= 0 or len(silver) >= 5: break
         if c not in silver and c != gold: silver.append(c); u -= 1

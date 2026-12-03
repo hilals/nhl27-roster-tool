@@ -67,7 +67,7 @@ class TestCheckDataHygiene(unittest.TestCase):
             "RosterCustom4/DATA",
             "RosterCustom4/INDEX",
             "RosterCustom4/sce_sys/param.sfo",
-            "savedata/CUSA37933/RosterCustom5/DATA",
+            "savedata/PPSA34063/RosterCustom5/DATA",
             "RosterCustom4.bak_uniform_start",
             "RosterCustom4.zip",
         ]
@@ -93,7 +93,7 @@ class TestCheckDataHygiene(unittest.TestCase):
         prohibited = [
             "RosterBackups/before_gui_20261020",
             "savedata/RosterBackups/backup.zip",
-            "user/home/1000/savedata/CUSA37933",
+            "user/home/1000/savedata/PPSA34063",
             "user/portrait_override/56000.dds",
             "roster.db",
             "param.sfo",
