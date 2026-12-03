@@ -232,12 +232,21 @@ class Roster:
         if slot is None:
             same = os.path.normpath(os.path.abspath(out)) == os.path.normpath(os.path.abspath(self.folder))
             slot = old if same else os.path.basename(os.path.normpath(out))
-        sfo = os.path.join(self.folder, 'sce_sys', 'param.sfo')
-        if not os.path.isfile(sfo) and (slot != old or title):
-            # PS5 saves (NHL 27) keep the slot directory and title in sce_sys/param.bin, whose layout is not decoded yet.
-            # Writing a save into another slot without fixing that file could leave the game pointing at the wrong slot.
-            raise ValueError('this save has no sce_sys/param.sfo (PS5 save): it can only be written back to its own slot '
-                             '(%s), not to %s, and its title cannot be changed yet' % (old, slot))
+        # PS5 saves (NHL 27) have sce_sys/param.bin instead of param.sfo. It only holds the names the game shows for the
+        # slot (title "Custom Roster N", subtitle, detail): no slot directory, size or checksum (docs/ps5-save-slots.md).
+        # The slot itself is identified by its folder, NAME and the INDEX strings, which are rewritten below. So a copy
+        # into another slot keeps the target's own sce_sys (its in-game name stays right); a slot the game has not
+        # created yet has no param.bin of its own and is refused, as is a title change.
+        ps5 = not os.path.isfile(os.path.join(self.folder, 'sce_sys', 'param.sfo'))
+        keep_target_sys = False
+        if ps5:
+            if title:
+                raise ValueError('this is a PS5 (NHL 27) save: its in-game title cannot be changed yet')
+            if slot != old:
+                if not os.path.isfile(os.path.join(out, 'sce_sys', 'param.bin')):
+                    raise ValueError('%s does not exist in the game yet: save any roster to that Custom Roster slot in '
+                                     'NHL 27 once, then copy into it' % slot)
+                keep_target_sys = True
         os.makedirs(out, exist_ok=True)
         if update_table_crcs:
             update_tdb_crcs(self.db, self._orig_db)
@@ -251,6 +260,8 @@ class Roster:
         if out != self.folder:
             for f in os.listdir(self.folder):
                 s = os.path.join(self.folder, f)
+                if keep_target_sys and f == 'sce_sys':
+                    continue        # the target slot keeps its own PS5 metadata (see above)
                 if os.path.isdir(s): shutil.copytree(s, os.path.join(out, f), dirs_exist_ok=True)
         name = self.name
         idx = bytearray(idx)
