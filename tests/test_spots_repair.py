@@ -149,6 +149,23 @@ def test_fix_lines_on_lines_that_are_in_order_says_nothing_changed():
     assert r['unchanged'] is True and r['message'] == "1's lines are already in order, so nothing was changed."
 
 
+def test_the_team_list_flags_mixed_up_line_spots():
+    """The Teams list said OK for Ottawa while its page said its line spots were mixed up: the list's health check
+    now looks at the line spots too (model.Model._spots_mixed, the lineup.bad_columns rule)."""
+    import model
+    import slotmap
+    m = one(); rows = lineup.Team(m, 0).rows()
+    mixed = lambda: model.Model._spots_mixed(m, rows)
+    assert mixed() is False
+    hidden = next((b for b in slotmap.OTHER_TAGS if b in m.d.ef and any(m.d.get(m.d.E, m.d.ef, r, b) for r in rows)), None)
+    if hidden:
+        for r in rows: put(m, r, hidden, 0)               # a hidden column nobody holds is fine
+        assert mixed() is False
+    put(m, 0, spot_flags(m, 0)[0], 0)                    # a line spot nobody holds is not
+    assert mixed() is True
+    assert model.SPOTS_MIXED == "Line spots are mixed up in the roster, so the lines can't be set"
+
+
 def test_the_lines_report_offers_the_repair():
     m = one()
     for b in spot_flags(m, 0): put(m, 0, b, 0)
