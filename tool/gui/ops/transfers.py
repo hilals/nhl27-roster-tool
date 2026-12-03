@@ -36,40 +36,102 @@ def replace(m, out, inn):
     return f'{_label(m, inn)} took the roster row; {how}.'
 
 
+def _send_down_choice(m, pl, x, tri, real):
+    """Who on `tri`'s NHL roster goes down to the farm team to make room for x, and why. In order: a player who is not on
+    the team's real roster; else a real player who is out injured (Daily Faceoff, m._injured); else the weakest healthy
+    real player, but only if he is weaker than x (moving a worse player up would only push a better one down).
+    Within a tier the same position kind as x first, then the lowest overall. -> (player id, reason) or (None, None)."""
+    injured = getattr(m, '_injured', None) or set()
+    xs = m.summary(x); xo = xs.get('ovr') or 0
+    tiers = (([p for p in pl if real.get(p['id']) != tri], 'not on the real %s roster' % tri),
+             ([p for p in pl if real.get(p['id']) == tri and p['id'] in injured], 'injured'),
+             ([p for p in pl if real.get(p['id']) == tri and p['id'] not in injured and (p.get('ovr') or 0) < xo], 'weaker than %s' % _label(m, x)))
+    for cands, why in tiers:
+        if cands:
+            best = min(cands, key=lambda p: (not _same_kind(p['pos'], xs['pos']), p.get('ovr') or 0))
+            return best['id'], why
+    return None, None
+
+
+def _set_owner(m, A, ids):
+    """A player on an NHL team is owned by that team; on an AHL team by its NHL affiliate (ahl_apply.Ahl majority rule).
+    lineup.swap_rows swaps the owners too, which left a sent-down player owned by someone else's club."""
+    d = m.d
+    for i in ids:
+        t = d.player_get(i, 'dXSB')
+        own = t if 1 <= t <= 32 else (A.parent.get(t - 1) if 37 <= t <= 68 else None)
+        if own and d.player_get(i, 'dbBW') != own:
+            d.player_put(i, 'dbBW', own)
+
+
 def _bump_in(m, x, tri, g, real):
-    """`tri` has no spare player of that position: the weakest dressed player of the group goes down to the team's AHL affiliate (parent = the NHL club),
-    a spare AHL player of that affiliate goes to x's old team and x takes the bumped player's roster row and line spot.
-    If x came from an NHL team, that team's best real player of the group who is parked in the AHL moves up into the row x left.
-    Any failure restores the roster exactly as it was."""
+    """`tri` has no spare player of that position, so one of its own players goes down to its AHL affiliate (parent = the NHL
+    club) and x takes his roster row and line spot. Who goes down: see _send_down_choice (not on the real roster, then
+    injured, then the weakest healthy player if he is weaker than x). If x is already on that farm team, the two simply swap.
+    Otherwise a spare AHL player of the affiliate goes to x's old team, and if x came from an NHL team, that team's best real
+    player of the group who is parked in the AHL moves up into the row x left. Any failure restores the roster exactly as it was."""
     from ahl_apply import Ahl
     from .sync_ops import _ahl
-    d = m.d; A = _ahl(m); T1 = sync.TRI_TEAM0[tri] + 1; C = d.player_get(x, 'dXSB'); xs = m.summary(x); kind = {'F': 'forward', 'D': 'defenceman', 'G': 'goalie'}[g]
+    d = m.d; A = _ahl(m); T1 = sync.TRI_TEAM0[tri] + 1; C = d.player_get(x, 'dXSB'); kind = {'F': 'forward', 'D': 'defenceman', 'G': 'goalie'}[g]
     pl = [p for p in lines_state(m, tri)['players'] if p['group'] == g and p['id'] != x]
     if not pl: raise ValueError('%s has no %s on its NHL roster to make room' % (tri, kind))
-    pool = [p for p in pl if p['dressed']] or pl
-    y = min(pool, key=lambda p: (p.get('ovr') or 0) + (0 if _same_kind(p['pos'], xs['pos']) else 5))['id']
+    y, why = _send_down_choice(m, pl, x, tri, real)
+    if y is None:
+        raise ValueError('no room on %s: every %s there is a healthy real %s player at least as good as %s, so he stays where he is'
+                         % (tri, kind, tri, _label(m, x)))
     t0 = next((t for t, p in A.parent.items() if p == T1), None)
     if t0 is None: raise ValueError('%s has no farm team in the game' % tri)
-    occ = A.occupants(t0); protected = set(A.nhl) | set(Ahl.realset) | set(real)
-    zs = [v for v in occ if v not in protected and G_(m.summary(v)['pos']) == g]
-    if not zs: raise ValueError("%s's farm team (%s) has no spare %s to take %s's place - release or move one of its %ss first" % (tri, A.sy.tname.get(t0), kind, _label(m, y), kind))
-    z = min(zs, key=lambda v: (d.player_get(v, 'dbBW') != 0, m.summary(v).get('ovr', 0)))
+    on_farm = C == t0 + 1                       # x already plays for this club's farm team: x and y just swap
+    z = None
+    if not on_farm:
+        occ = A.occupants(t0); protected = set(A.nhl) | set(Ahl.realset) | set(real)
+        zs = [v for v in occ if v not in protected and G_(m.summary(v)['pos']) == g]
+        if not zs: raise ValueError("%s's farm team (%s) has no spare %s to take %s's place - release or move one of its %ss first" % (tri, A.sy.tname.get(t0), kind, _label(m, y), kind))
+        z = min(zs, key=lambda v: (d.player_get(v, 'dbBW') != 0, m.summary(v).get('ovr', 0)))
     snap = bytes(d.db); edited = set(m.edited); nlog = len(m.log); up = None
+    before = {p: d.player_get(p, 'dXSB') for p in (x, y, z) if p is not None}
     try:
-        if _has_row(m, x):
+        if on_farm:
+            trade(m, x, y)
+        elif _has_row(m, x):
             trade(m, x, y); trade(m, y, z)
             if 1 <= C <= 32:
                 ctri = sync.TEAM_NAME.get(C - 1)
                 ws = [p for p in range(d.P.n) if m.names[p][1] and d.player_get(p, 'dXSB') > 32 and d.player_get(p, 'dbBW') == C and real.get(p) == ctri
                       and G_(m.summary(p)['pos']) == g and _has_row(m, p)]
                 if ws:
-                    up = max(ws, key=lambda p: m.summary(p).get('ovr', 0)); trade(m, z, up)
+                    up = max(ws, key=lambda p: m.summary(p).get('ovr', 0)); before[up] = d.player_get(up, 'dXSB'); trade(m, z, up)
         else:
             replace(m, y, x); replace(m, z, y)
+        _set_owner(m, A, [p for p in (x, y, z, up) if p is not None])
     except Exception:
         d.db[:] = snap; m.edited.clear(); m.edited.update(edited); del m.log[nlog:]; d._maps = None; d.__dict__.pop('_next_oaz', None); raise
-    ahl = A.sy.tname.get(t0)
-    return '%s sent down to the farm team (%s) to make room%s' % (_label(m, y), ahl, ('; %s moved up on %s' % (_label(m, up), sync.TEAM_NAME.get(C - 1))) if up is not None else '')
+    return _bump_text(m, A, x, y, why, z, up, before, kind)
+
+
+def _place(m, t, A=None):
+    """Team number t (1-based dXSB) for the move log: the NHL tri code, 'Laval (MTL farm team)', 'free agent', or the club name."""
+    if t == 0: return 'free agent'
+    if 1 <= t <= 32: return sync.TEAM_NAME.get(t - 1, 'team %d' % t)
+    name = (A.sy.tname.get(t - 1) if A is not None else None) or m.club_name(t) or 'team %d' % t
+    owner = A.parent.get(t - 1) if (A is not None and 37 <= t <= 68) else None
+    return '%s (%s farm team)' % (name, sync.TEAM_NAME.get(owner - 1)) if owner else name
+
+
+def _went(m, A, p, t_from):
+    """'TOR → CBJ' for player p, who was on team number t_from."""
+    return '%s → %s' % (_place(m, t_from, A), _place(m, m.d.player_get(p, 'dXSB'), A))
+
+
+def _bump_text(m, A, x, y, why, z, up, before, kind):
+    """One move-log line for _bump_in: where x went, who went down to make room and why, and who else moved."""
+    s = '%s: %s, taking the roster and line spot of %s. To make room, %s (%s) went down: %s.' % (
+        _label(m, x), _went(m, A, x, before[x]), _label(m, y), _label(m, y), why, _went(m, A, y, before[y]))
+    if up is not None:
+        s += ' %s moved up to fill %s\'s old spot: %s.' % (_label(m, up), _label(m, x), _went(m, A, up, before[up]))
+    if z is not None and m.d.player_get(z, 'dXSB') != before[z]:
+        s += ' Spare %s %s: %s.' % (kind, _label(m, z), _went(m, A, z, before[z]))
+    return s
 
 
 # ---------------------------------------------------------------------------
