@@ -150,13 +150,30 @@ def describe_bad(holders, who):
                         ['%s (%s)' % (slot_name(t), ' and '.join(label(r) for r in holders[t])) for t in dup]))
     return out
 
+def _row_players(m, rows):
+    """{row: player id or None} for roster rows, by the row's ZBac key (XSWT -> vfEq -> ykFq -> wBIz; the first ZBac row
+    of a key wins, as in the lines check). A row can belong to a player of another team (Ottawa's extra row is
+    Rasmus Ekstrom's), so this does not look at the player's team."""
+    d = m.d; L = d.L
+    want = {r: d.get(d.E, d.ef, r, 'XSWT') for r in rows}
+    k2w = {}
+    for z in range(L.n):
+        k = d.get(L, d.lf, z, 'vfEq')
+        if k in want.values() and k not in k2w: k2w[k] = d.get(L, d.lf, z, 'ykFq')
+    ws = set(k2w.values()); w2p = {}
+    for i in range(d.P.n):
+        w = d.player_get(i, 'wBIz')
+        if w in ws: w2p.setdefault(w, i)
+    return {r: w2p.get(k2w.get(k)) for r, k in want.items()}
+
 def explain_unreadable(m, tri):
     """Human-readable reason read_all() would return None for this team, or '' when it is readable."""
     tm = Team(m, tri)
     bad = bad_columns(tm)
     if not bad: return ''
-    held = _held(tm); who = _who(m, tm)
-    parts = describe_bad({b: held.get(b, []) for b in bad}, lambda r: tm.name(who[r]) if r in who else None)
+    held = _held(tm)
+    who = _row_players(m, {r for b in bad for r in held.get(b, [])})
+    parts = describe_bad({b: held.get(b, []) for b in bad}, lambda r: tm.name(who[r]) if who.get(r) is not None else None)
     return '; '.join('%s: %s' % (msg, ', '.join(slots)) for msg, slots in parts)
 def _who(m, tm):
     who = {}

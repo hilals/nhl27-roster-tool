@@ -457,7 +457,9 @@ class Model:
         players, dsk, dg, issues, nr = self._team_state(t, idx)
         order = {'F': 0, 'D': 1, 'G': 2}
         players.sort(key=lambda s: (order[s['group']], not s['dressed'], -s.get('ovr', 0)))
-        return {'team': tri, 'players': players, 'not_dressable': nr, 'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues}
+        import lineup
+        return {'team': tri, 'players': players, 'not_dressable': nr, 'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues,
+                'lines_readable': not lineup.bad_columns(lineup.Team(self, t))}   # False: Fix lines / Set lines are refused
 
     def team_by_number(self, n):
         """Roster payload by team number (issue #9, plan item 09): the team() keys
