@@ -42,7 +42,7 @@ def _lib(name):
 
 def _versions_text():
     txt = '\n'.join([
-        'NHL 24 Roster Editor - diagnostics',
+        'NHL 27 Roster Editor - diagnostics',
         'Created: ' + time.strftime('%Y-%m-%d %H:%M:%S'),
         '',
         'Tool version:  ' + version.__version__,
@@ -127,7 +127,7 @@ def collect(m=None, log=()):
 
 def build_zip(entries):
     """(filename, zip bytes) - same shape as ops.export_package."""
-    name = 'NHL24-Diagnostics-' + time.strftime('%Y-%m-%d-%H%M')
+    name = 'NHL27-Diagnostics-' + time.strftime('%Y-%m-%d-%H%M')
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
         for fn, text in entries:

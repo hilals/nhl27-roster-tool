@@ -10,7 +10,7 @@ import json, urllib.request
 
 import version
 
-REPO = 'hilals/nhl24-roster-tool'
+REPO = 'hilals/nhl27-roster-tool'
 LATEST_API = 'https://api.github.com/repos/%s/releases/latest' % REPO
 RELEASES_PAGE = 'https://github.com/%s/releases' % REPO
 TIMEOUT = 8

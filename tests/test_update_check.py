@@ -55,9 +55,9 @@ def test_needs_update(current, latest, expected):
 def test_update_check_route_reports_a_newer_release(srv, monkeypatch):
     monkeypatch.setattr(update_check, 'check', lambda **kw: {
         'latest': 'v2099.01', 'name': 'v2099.01',
-        'url': 'https://github.com/hilals/nhl24-roster-tool/releases/tag/v2099.01',
-        'assets': [{'name': 'nhl24-roster-editor-v2099.01.zip',
-                    'url': 'https://github.com/.../nhl24-roster-editor-v2099.01.zip',
+        'url': 'https://github.com/hilals/nhl27-roster-tool/releases/tag/v2099.01',
+        'assets': [{'name': 'nhl27-roster-editor-v2099.01.zip',
+                    'url': 'https://github.com/.../nhl27-roster-editor-v2099.01.zip',
                     'size': 123456}],
         'update': True})
     code, r = req(srv, '/api/update-check')

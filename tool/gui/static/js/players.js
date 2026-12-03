@@ -80,7 +80,7 @@ function render(){
   if($('#teamBtn'))$('#teamBtn').onclick=()=>{   // hand off to the Teams tab globals and let loadTeams() open the right page
     LEAGUE=p.league=='nhl'?'nhl':p.league;
     TEAM=p.league=='nhl'?p.team:String(p.number);
-    try{sessionStorage.setItem('nhl24.league',LEAGUE)}catch(e){}
+    try{sessionStorage.setItem('nhl27.league',LEAGUE)}catch(e){}
     const lsel=$('#league');if(lsel)lsel.value=LEAGUE;
     showTab('T');
   };

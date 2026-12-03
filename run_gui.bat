@@ -1,5 +1,5 @@
 @echo off
-rem NHL 24 Roster Editor - starts the local editor and opens it in your browser.
+rem NHL 27 Roster Editor - starts the local editor and opens it in your browser.
 cd /d "%~dp0"
 where python >nul 2>nul
 if errorlevel 1 (

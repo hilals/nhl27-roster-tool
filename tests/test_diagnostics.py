@@ -151,7 +151,7 @@ def test_bundle_has_no_save_data(monkeypatch, tmp_path):
 def test_build_zip_roundtrip():
     entries = diagnostics.collect(None, ['a', 'b'])
     fn, data = diagnostics.build_zip(entries)
-    assert fn.startswith('NHL24-Diagnostics-') and fn.endswith('.zip')
+    assert fn.startswith('NHL27-Diagnostics-') and fn.endswith('.zip')
     root = fn[:-4] + '/'
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         names = z.namelist()
@@ -193,7 +193,7 @@ def test_api_diagnostics_route_end_to_end(monkeypatch):
         code, ct, cd, data = fetch()
         assert code == 200 and ct == 'application/zip'
         fn = cd.split('filename="')[1].rstrip('"')
-        assert fn.startswith('NHL24-Diagnostics-') and fn.endswith('.zip')
+        assert fn.startswith('NHL27-Diagnostics-') and fn.endswith('.zip')
         got = files(data, fn[:-4] + '/')
         assert set(got) == {'versions.txt', 'config.txt', 'server_log.txt', 'selftest.txt', 'MANIFEST.txt'}
         assert 'Roster loaded: none' in got['selftest.txt']

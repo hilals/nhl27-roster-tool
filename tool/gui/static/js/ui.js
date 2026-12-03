@@ -62,7 +62,7 @@ function hideUpdateBanner(){const b=$('#updBanner');if(b){b.style.display='none'
 function showUpdateBanner(r){
   const b=$('#updBanner');if(!b||!r||!r.update)return;
   if(lsGet('updDismissed')===r.latest)return;
-  const url=String(r.url||'').startsWith('https://github.com/')?r.url:'https://github.com/hilals/nhl24-roster-tool/releases';
+  const url=String(r.url||'').startsWith('https://github.com/')?r.url:'https://github.com/hilals/nhl27-roster-tool/releases';
   b.innerHTML=`<span>A new version is available: <b>${esc(r.latest)}</b> (you have ${esc(r.current)}).</span><a href="${esc(url)}" target="_blank" rel="noopener">See what's new${r.can_update?'':' and download'}</a>${r.can_update?'<button class="primary" id="updNow" title="Download the new version, restart the editor and keep your settings">Update now</button>':''}<button id="updDismiss" title="Hide this notice until the next version comes out">Dismiss</button>`;
   b.style.display='flex';
   $('#updDismiss').onclick=()=>{lsSet('updDismissed',r.latest);hideUpdateBanner()};
@@ -114,7 +114,7 @@ function showSetup(first,err,problem){
   const P=META.paths||{};
   const none=problem==='no_rosters';
   $('#setupStep').style.display=first?'':'none';
-  $('#setupTitle').textContent=none?'No Custom Roster found yet':(first?'Where is your NHL 24 game?':'Change game folder');
+  $('#setupTitle').textContent=none?'No Custom Roster found yet':(first?'Where is your NHL 27 Faceoff folder?':'Change game folder');
   $('#setupSub').style.display=none?'none':'';
   $('#setupNone').style.display=none?'':'none';
   $('#setupGo').textContent=none?'Check again':'Use this folder';
