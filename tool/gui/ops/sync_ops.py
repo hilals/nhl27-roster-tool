@@ -205,15 +205,32 @@ def create_missing(m, api_ids):
 
 
 # ---------------- Daily Faceoff sync
-def dfo_preview(m, refresh=True):
-    """Download the Daily Faceoff lines (or use the saved copy) and work out what each team would look like. Changes nothing."""
+def dfo_preview(m, refresh=True, teams=None):
+    """Download the Daily Faceoff lines (or use the saved copy) and work out what each team would look like. Changes nothing.
+    `teams` (tri codes): only those teams are downloaded, planned and listed; None = all 32."""
     from sources import dailyfaceoff as dfosync
-    data, info = dfosync.fetch_all(refresh); plans = dfosync.plan_all(m, data); m._dfo_plans = plans
+    data, info = dfosync.fetch_all(refresh, teams=teams)
+    if teams is not None: data = {t: v for t, v in data.items() if t in set(teams)}
+    plans = dfosync.plan_all(m, data)
+    if teams is not None: plans = {t: p for t, p in plans.items() if t in set(teams)}
+    m._dfo_plans = plans
     teams = []
     for tri in sorted(plans):
         p = plans[tri]
         teams.append({k: p.get(k) for k in ('tri', 'name', 'status', 'reason', 'updated', 'changed', 'notes', 'lines')})
     return {'teams': teams, 'info': info}
+
+def dfo_team(m, tri, refresh=True):
+    """One NHL team's Daily Faceoff lines as picks for the team lines window (player ids in the window's slot order,
+    the same lists dfo_apply hands to set_lines), plus the notes (injured scratched, not found, filled). Changes nothing."""
+    from sources import dailyfaceoff as dfosync
+    tri = (tri or '').upper()
+    if tri not in sync.TRI_TEAM0: raise ValueError('Daily Faceoff only has the 32 NHL teams, not %r' % tri)
+    data, info = dfosync.fetch_all(refresh, teams=[tri])
+    p = dfosync.plan_all(m, {tri: data[tri]} if tri in data else {})[tri]
+    out = {k: p.get(k) for k in ('tri', 'name', 'status', 'reason', 'updated', 'changed', 'notes', 'F', 'D', 'G', 'special')}
+    out['info'] = info
+    return out
 
 def dfo_apply(m, tris):
     """Apply the planned Daily Faceoff lines for the chosen teams to the open roster (not saved until you save)."""

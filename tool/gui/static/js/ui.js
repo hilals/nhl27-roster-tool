@@ -33,6 +33,7 @@ function fillMeta(){
   $('#target').innerHTML=sl.filter(s=>s.writable).map(s=>`<option value="${s.slot}">${esc(s.label)}</option>`).join('');
   syncSaveTo(defSlot);
   $('#team').innerHTML='<option value="">All teams</option>'+META.teams.map(t=>`<option>${t}</option>`).join('');
+  if(typeof dfoPickInit==='function')dfoPickInit();   // Daily Faceoff team pick (tools.js)
   $('#pleague').innerHTML='<option value="">All leagues</option>'+(META.leagues||[]).map(l=>`<option value="${esc(l.key)}">${esc(l.name)}${l.playable?'':' (not playable)'}</option>`).join('');
   const xfopt=c=>Object.entries(META.xf[c]||{}).map(([k,n])=>[+k,n]).sort((a,b)=>a[1].localeCompare(b[1])).map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('');
   $('#xf').innerHTML='<option value="0">— any X-Factor —</option><optgroup label="Skater abilities">'+xfopt('skater')+'</optgroup><optgroup label="Goalie abilities">'+xfopt('goalie')+'</optgroup>';
