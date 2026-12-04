@@ -188,6 +188,7 @@ class H(BaseHTTPRequestHandler):
                     self.send_response(200); self.send_header('Content-Type', 'application/zip'); self.send_header('Content-Length', str(len(b_)))
                     self.send_header('Content-Disposition', 'attachment; filename="%s"' % fn); self.end_headers(); self.wfile.write(b_); return
                 if u.path == '/api/realcheck': return self.send(200, ops.realcheck(need(), q.get('refresh', '1') != '0'))
+                if u.path == '/api/myratings': return self.send(200, ops.myratings.preview(need()))     # issue 14: read only
                 if u.path == '/api/update-check':
                     # issue #32: the tool's one network call for updates, made when this
                     # request arrives (the Check button, or the daily start-up notice that
@@ -626,6 +627,20 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, compare.compare_players(need(), b.get('ids')))
                 if u.path == '/api/compare/teams':
                     return self.send(200, compare.compare_teams(need(), b.get('league'), b.get('teams')))
+                # issue 14, My ratings: Remember / Forget write only data/my_ratings.json (not the roster);
+                # Apply writes cards on the open roster as one undoable journal entry
+                if u.path == '/api/myratings/remember':
+                    m = need(); e = ops.myratings.remember(m, int(b['id']))
+                    return self.send(200, {'entry': e, 'player': m.detail(int(b['id']))})
+                if u.path == '/api/myratings/forget':
+                    m = need()
+                    gone = ops.myratings.forget(m, int(b['id'])) if b.get('id') is not None else ops.myratings.forget(k=b.get('key'))
+                    return self.send(200, {'removed': gone, 'player': m.detail(int(b['id'])) if b.get('id') is not None else None})
+                if u.path == '/api/myratings/apply':
+                    m = need()
+                    r = jop(m, 'edit', lambda: ops.myratings.apply(m, b.get('keys') or []), label='cards from my ratings list',
+                            label_fn=lambda r: 'cards from my ratings list: %d player(s)' % r['applied'])
+                    return self.send(200, {**r, **status()})
                 if u.path.startswith('/api/player/'):
                     pid = int(u.path.rsplit('/', 1)[1]); m = need()
                     if b.get('revert'):

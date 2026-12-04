@@ -28,6 +28,9 @@ data/manual_rosters_*.txt
 data/dfo_lines.py
 data/decode_round2.json
 data/links.json
+data/ratings_override.csv
+data/my_ratings.json
+data/my_ratings.json.new
 
 # Generated API caches & diagnostic logs
 data/api32.txt

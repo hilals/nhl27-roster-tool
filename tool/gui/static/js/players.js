@@ -75,7 +75,9 @@ function render(){
   ${xfSlotsHtml(p,g)}
   <h3>${g?'Goalie':'Skater'} attributes</h3><div class="attrs">${attrs}</div>
   <div class="sub" style="margin-top:8px">The game does not recalculate overall, so this tool does it for you: editing an attribute moves the overall by the change our own estimate of the formula predicts. You can still type an overall; a warning shows when it does not fit the attributes.</div>
+  <div class="myr" id="myr">${myrHtml(p)}</div>
   <div class="bar"><button class="primary" id="apply" title="Write the edits on this screen to the player in memory. Use Save in the top bar to write them to the game file.">Apply to this player</button><button id="rev" title="Discard the edits you made on this screen and reload the player's current values.">Undo changes to this player</button>${inTeam?'<button id="teamBtn" title="Open this player\'s team page in the Teams tab">Show in team</button>':''}<button id="tradeBtn" title="Move this player to another team (opens a team picker). Dressed status and lines are fixed up for you.">Trade</button><button id="mvBtn" title="Move this player to any team of any league, or to the free agents (league + team pickers, with a preview of what the move does to everyone else).">Move to&hellip;</button><button id="replBtn" title="Put a different player in this player's place on the roster, so the new one inherits the roster spot and lines.">Swap in another player</button><button id="relBtn" title="Release this player to free agency (opens a confirmation first).">Release</button><button id="portBtn" title="Add, replace or remove this player's portrait image.">Portrait</button><button id="cmpBtn" title="Add this player to the compare tray above the list (pick 2 to 4 players, then press Compare)">Compare</button></div>`;
+  myrWire();
   $('#pPick').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)doPortrait(f)};$('#pThumb').onclick=()=>$('#pPick').click();fillThumb();$('#relBtn').onclick=()=>doRelease();$('#portBtn').onclick=()=>doPortrait();$('#tradeBtn').onclick=()=>doTrade();$('#mvBtn').onclick=()=>doMoveTo();$('#replBtn').onclick=()=>doReplace();
   if($('#teamBtn'))$('#teamBtn').onclick=()=>{   // hand off to the Teams tab globals and let loadTeams() open the right page
     LEAGUE=p.league=='nhl'?'nhl':p.league;
@@ -91,6 +93,19 @@ function render(){
   // the shared tooltip covers hover/focus of the ability selects via the .xfsel wiring in xfinfo.js
   document.querySelectorAll('.xfslot').forEach(el=>{const c=el.querySelector('.xfcode'),l=el.querySelector('.xflv');
     c.addEventListener('change',()=>{if(!+c.value)l.value='0'})});
+}
+// My ratings (issue 14): keep this player's whole card in data/my_ratings.json on this computer, to put back on any
+// roster later (Tools > My ratings). Remember saves the card as applied, so Apply your edits first.
+function myrHtml(p){
+  const r=p.my_rating,REM='Save this player\'s card as it is now (overall, role, potential, X-Factors and every attribute) in your ratings list on this computer. Apply your edits first: unapplied changes on this screen are not saved.';
+  if(!r)return `<span class="sub">Not in your ratings list.</span> <button id="myrRem" title="${REM}">Remember in my ratings</button>`;
+  const st=r.same?'matches this card':'differs from this card: '+esc(r.diff.join(', '));
+  return `<span class="sub"><b>In your ratings list</b> (saved ${esc(r.saved)}), ${st}.</span> <button id="myrRem" title="${REM}">${r.same?'Remember again':'Replace with this card'}</button><button id="myrForget" title="Remove this player from your ratings list. His card in the roster does not change.">Forget</button>`;
+}
+function myrWire(){
+  const go=async(url,msg)=>{try{const r=await api(url,{id:SEL});CUR=r.player;render();say(msg,'ok')}catch(e){say(e.message,'err')}};
+  if($('#myrRem'))$('#myrRem').onclick=()=>go('/api/myratings/remember',CUR.first+' '+CUR.last+'\'s card is saved in your ratings list. Tools > My ratings puts it back on any roster.');
+  if($('#myrForget'))$('#myrForget').onclick=()=>go('/api/myratings/forget',CUR.first+' '+CUR.last+' is no longer in your ratings list.');
 }
 function showOvrWarn(w){const el=$('#ovrWarn');if(!el)return;el.style.display=w?'':'none';el.className='ovrwarn '+(w?w.level:'');el.textContent=w?(w.level==='loud'?'Warning: ':'Note: ')+w.message:''}
 let ovrTimer=null;

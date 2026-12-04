@@ -116,6 +116,7 @@
     <button data-sec="offseason" title="Guide the open roster through the end of the season"><b>Offseason wizard</b><span>Age, retire, draft, assign, fix the lines</span></button>
     <button data-sec="create" title="Create a new player"><b>Create a player</b><span>New free agent, or take a spot</span></button>
     <button data-sec="portraits" title="Manage the custom portrait pictures of your players"><b>Portrait library</b><span>Pictures, re-link, bulk import</span></button>
+    <button data-sec="myr" title="Your own player cards, kept on this computer, to put back on any roster"><b>My ratings</b><span>Your saved cards, put them back</span></button>
     <button data-sec="csv" title="Export and import a CSV"><b>Export / import</b><span>Edit ratings in a spreadsheet</span></button>
     <button data-sec="patch" title="Share roster card changes as a patch file"><b>Roster patch</b><span>Send or apply your card changes</span></button>
     <button data-sec="share" title="Share the tool with a friend"><b>Share roster</b><span>Zip with an installer</span></button>
@@ -138,6 +139,10 @@
     <div class="sub">Makes a zip of the open roster as it is saved, named with today's date, with an installer: the person you send it to double-clicks <b>install-roster.bat</b>, enters their game folder and picks a free Custom Roster slot (their old roster in that slot is backed up first). Save your edits first, because the zip contains what is saved, not unsaved edits.</div>
     <div class="bar" style="margin-top:0"><input id="shareTitle" placeholder="Optional name, e.g. Utah Mammoth + Roster Update" style="min-width:320px"><button id="shareBtn" title="Build a zip of the tool that you can give to someone else (contains no game data)">Download zip</button></div>
     <div id="shareOut" class="hint"></div></section>
+  <section class="panel card tsec" data-sec="myr"><h3>My ratings</h3>
+    <div class="sub">The player cards you chose to keep with <b>Remember in my ratings</b> on a player page: overall, role, potential, X-Factors and every attribute. They are kept on this computer (<b>data/my_ratings.json</b>), never shared, and survive any roster update: when a new roster from EA or a sync brings back old ratings, put your cards back here. Each player is found again by name and birth year. Syncs never change ratings on their own, and a player a sync creates gets his card from this list when he is in it. <b>Apply</b> changes only the open roster, as one change you can undo; nothing is saved until you press Save.</div>
+    <div class="bar" style="margin-top:0"><button id="myrLoad" title="Compare your saved cards with the open roster">Compare with the open roster</button></div>
+    <div id="myrOut"></div></section>
   <section class="panel card tsec" data-sec="csv"><h3>Export / import CSV</h3>
     <div class="sub">Export every player of the open roster (ratings, role, potential, X-Factors, attributes) to a spreadsheet. Edit ovr, role, pot or attribute columns and import it back (X-Factor columns xf1-xf3 are exported but not imported yet): you get a preview first, nothing is saved until you press Save.</div>
     <div class="bar" style="margin-top:0"><a href="/api/export.csv"><button title="Download all players of the open roster as a CSV file you can edit and import again">Download CSV</button></a></div>

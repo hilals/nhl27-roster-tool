@@ -4,6 +4,7 @@ import sync, eaattr
 from .common import TOOL, G_, _label, _has_row
 from .lines import lines_state, set_lines
 from .transfers import trade, replace, _bump_in, _set_owner, _went, move_to
+from . import myratings
 
 _ctx = {}
 def _ahl(m):
@@ -197,6 +198,7 @@ def create_missing(m, api_ids):
         spec = {'first': r[1], 'last': r[2], 'pos': pos, 'dob': dob, 'number': r[3], 'ovr': ovr, 'role': _guess_role(g, pos, ovr), 'pot': pot, 'replace_id': out}
         try: newp, msg = create(m, spec)
         except Exception as e: failed.append('%s: %s' % (name, e)); continue
+        msg += myratings.apply_new(m, newp)          # issue 14: his card from the user's ratings list, if he is in it
         real[newp] = tri; protected.add(newp); done += 1
         log.append('%s created on %s (%s, overall %d%s). %s' % (name, where, pos, ovr, '' if eo else ', estimated', msg))
     d._maps = None
@@ -341,6 +343,7 @@ def ahl_apply(m):
             newp, msg = create(m, spec)
         except Exception as e:
             failed.append('%s: %s' % (name, e)); continue
+        msg += myratings.apply_new(m, newp)          # issue 14: his card from the user's ratings list, if he is in it
         applied += 1; log.append('%s created on %s (overall %d, %s). %s' % (name, a['team'], r['ovr'], r['from'], msg))
     ratings_policy.check_ratings_unchanged(m, snap)
     d._maps = None
@@ -724,6 +727,7 @@ def _apply_ahl(m, p, cs, selected):
             newp, msg = create(m, spec)
         except Exception as e:
             failed.append('%s: %s' % (name, e)); continue
+        msg += myratings.apply_new(m, newp)          # issue 14: his card from the user's ratings list, if he is in it
         applied += 1; log.append('%s created on %s (overall %d, %s). %s' % (name, a['team'], r['ovr'], r['from'], msg))
     ratings_policy.check_ratings_unchanged(m, snap)
     d._maps = None
