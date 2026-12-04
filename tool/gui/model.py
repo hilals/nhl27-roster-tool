@@ -15,9 +15,8 @@ GAME = os.path.abspath(os.path.join(ROOT, '..'))          # first guess: the too
 CONFIG = os.path.join(ROOT, 'config.json')                # remembers the folder picked in the editor: {"saves": "...", "writable": [..] (optional)}
 TITLE_ID = 'PPSA34063'             # NHL 27 (PS5); Faceoff keeps its saves in <Faceoff folder>\_SaveData\PPSA34063
 FACEOFF_SAVES = '_SaveData'
-LEGACY_WRITABLE = ['RosterCustom1']                        # without a config: only the test slot may be written
-LEGACY_PROTECTED = {'RosterCustom0': 'your main roster'}
 MAIN_SLOT = 'RosterCustom0'        # the user's main roster; overwriting it always asks twice (issue #30)
+MAIN_NOTE = {MAIN_SLOT: 'your main roster'}    # the label the roster lists show next to it
 # Team health: the team's line spots are not each held once, so no lineup can be read or set (Repair line spots).
 SPOTS_MIXED = "Line spots are mixed up in the roster, so the lines can't be set"
 SAVES = ''; BACKUPS = ''; PORT_DIR = ''; WRITABLE = []; PROTECTED = {}
@@ -103,7 +102,9 @@ def _apply(saves, source):
     names = [n for n in sorted(os.listdir(saves)) if n.startswith('RosterCustom') and os.path.isfile(os.path.join(saves, n, 'DATA'))]
     if isinstance(cfg.get('writable'), list): WRITABLE = [n for n in cfg['writable'] if n in names]; PROTECTED = {}
     elif cfg.get('saves'): WRITABLE = names; PROTECTED = {}              # a folder was picked in the editor: every slot may be written (a backup is made first)
-    else: WRITABLE = list(LEGACY_WRITABLE); PROTECTED = dict(LEGACY_PROTECTED)
+    else:   # found on its own: every slot may be written too (a backup is made first, the main roster asks twice); a
+            # "writable" list in config.json is the way to limit it
+        WRITABLE = names; PROTECTED = {n: v for n, v in MAIN_NOTE.items() if n in names}
     PATH_INFO = {'ok': True, 'source': source, 'saves': saves, 'game': GAME_DIR, 'backups': BACKUPS, 'portraits': PORT_DIR, 'writable': [n for n in WRITABLE if n in names],
                  'slots': len(names)}
     return PATH_INFO

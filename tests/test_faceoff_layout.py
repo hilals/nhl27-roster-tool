@@ -48,8 +48,7 @@ def test_empty_faceoff_save_folder_is_recognised(tmp_path):
 
 def test_main_and_test_slots():
     assert model.MAIN_SLOT == "RosterCustom0"
-    assert "RosterCustom0" not in model.LEGACY_WRITABLE and "RosterCustom0" in model.LEGACY_PROTECTED
-    assert model.LEGACY_WRITABLE == ["RosterCustom1"]
+    assert model.MAIN_NOTE == {"RosterCustom0": "your main roster"}
 
 
 def _bare_roster(folder, name):
