@@ -69,6 +69,7 @@ function render(){
     <label class="f">Overall<input id="ovr" type="number" min="40" max="99" value="${p.ovr}"><span class="ovrnote" id="ovrNote">follows the attributes you edit</span></label>
     <label class="f">Role (word under POTENTIAL)<select id="role">${roles}</select></label>
     <label class="f">Potential tag<select id="pot">${['HIGH','MED','LOW'].map(t=>`<option${t===p.pot?' selected':''}>${t}</option>`).join('')}</select></label>
+    <label class="f" title="Only numbers no teammate wears are offered: two players on one team cannot share a number">Number<select id="num">${(p.bio.free_numbers.includes(p.bio.number)?[]:[p.bio.number]).concat(p.bio.free_numbers).map(n=>`<option value="${n}"${n===p.bio.number?' selected':''}>#${n}</option>`).join('')}</select></label>
   </div>
   <div class="ovrwarn" id="ovrWarn" style="display:none"></div>
   <h3>X-Factors</h3>
@@ -120,6 +121,7 @@ async function apply(){
   const ovr=+$('#ovr').value;if(ovr!==p.ovr)ch.ovr=ovr;
   const role=+$('#role').value;if(role!==p.role)ch.role=role;
   const pot=$('#pot').value;if(pot!==p.pot)ch.pot=pot;
+  const num=+$('#num').value;if(num!==p.bio.number)ch.number=num;
   const at={};document.querySelectorAll('.attr').forEach(el=>{const v=+el.querySelector('input').value;if(v!==p.attrs[el.dataset.k])at[el.dataset.k]=v});if(Object.keys(at).length)ch.attrs=at;
   if(p.xf_supported){
     const xf=[...document.querySelectorAll('.xfslot')].map(el=>({code:+el.querySelector('.xfcode').value,level:+el.querySelector('.xflv').value})).filter(a=>a.code||a.level);
