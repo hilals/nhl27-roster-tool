@@ -107,7 +107,10 @@ async function openTeam(t){
       const redeal=r.dressed_skaters!==18||r.dressed_goalies!==2;
       h+='<div class="issues">'+r.issues.map(x=>'<div>⚠ '+esc(x)+'</div>').join('')+(redeal
         ?'<div style="margin-top:6px"><button id="fixBtn" style="font-size:12px" title="Rebuild the lines of this team automatically">Fix lines</button> <small>re-deals the default 18 skaters + 2 goalies from the players who have roster rows</small></div>'
-        :'<div style="margin-top:6px"><small>The lines themselves are fine (18 skaters + 2 goalies dressed), so there is nothing to re-deal. An empty roster row is a free spot that does no harm. A player without a roster row can be given one with the button below.</small></div>')+'</div>'}
+        :'<div style="margin-top:6px"><small>The lines themselves are fine (18 skaters + 2 goalies dressed), so there is nothing to re-deal.'
+          +(r.issues.some(x=>/empty roster row/.test(x))?' An empty roster spot is a free spot that does no harm.':'')
+          +(r.not_dressable.length?' A player without a roster spot can be given one with the button below.':'')+'</small></div>')+'</div>'}
+    if(r.notes&&r.notes.length)h+='<div class="tnote">'+r.notes.map(x=>'<div>'+esc(x)+'</div>').join('')+'</div>';
     if(r.not_dressable.length)h+='<div class="bar" style="margin:6px 10px">'+r.not_dressable.map(p=>`<button class="nrBtn" data-id="${p.id}" title="Pick a player of this team to send down to the farm team; ${esc(p.first+' '+p.last)} takes his roster spot">Give ${esc(p.first+' '+p.last)} a roster spot…</button>`).join(' ')+'</div>';
     for(const g of ['F','D','G']){const L=r.players.filter(p=>p.group===g);const d=L.filter(p=>p.dressed).length;
       h+=`<div class="grp"><span>${G[g]}</span><span>${d} dressed of ${L.length}</span></div>`+L.map(p=>`<div class="prow${p.dressed?'':' off'}" data-id="${p.id}"><span class="dr" title="${p.dressed?'dressed':'not dressed (scratched)'}">${p.dressed?'●':'○'}</span><div>${esc(p.first)} ${esc(p.last)}${p.edited?' <span class="dot">●</span>':''}${XF.chips(p)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('')}

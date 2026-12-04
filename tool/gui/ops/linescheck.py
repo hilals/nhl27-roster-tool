@@ -187,14 +187,18 @@ def _check_team(m, t0, rules, players, rows):
             issues.append(_issue('norow', '%s %s on the team but %s no roster spot, so %s be dressed for games.'
                                  % (_and(_name(m, i) for i in norow), 'is' if one else 'are', 'has' if one else 'have',
                                     "he can't" if one else "they can't")))
-        _empty(issues, rows)
+        _empty(m, issues, rows)
     else:
-        _empty(issues, rows)
+        _empty(m, issues, rows)
     offered = rules is not None and not bad and any(i['kind'] in REPAIRABLE for i in issues)
     return issues, offered
 
-def _empty(issues, rows):
-    empty = sum(1 for r, occ, dressed, flags in rows if occ is None)
+def _empty(m, issues, rows):
+    # a row past the record count that nobody dresses from and that holds no line spot came with EA's roster and does
+    # nothing (model.Model._leftover_row): the team page shows it as a note, so it is not a problem here either
+    count = getattr(m.d.E, 'rec_cnt', m.d.E.n)
+    empty = sum(1 for r, occ, dressed, flags in rows
+                if occ is None and not (r >= count and not dressed and not any(flags.get(t) for t in lineup.ALL_TAGS)))
     if empty:
         issues.append(_issue('empty_rows', '1 roster spot is empty (no player on it).' if empty == 1
                              else '%d roster spots are empty (no player on them).' % empty))
