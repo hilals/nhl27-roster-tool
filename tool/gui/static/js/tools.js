@@ -10,7 +10,7 @@ document.querySelectorAll('input[name=cPlace]').forEach(r=>r.onchange=()=>{$('#c
 $('#cGo').onclick=async()=>{if(placeTeam()&&CREPL===null)return say('Choose the player to replace first, or pick Free agent.','warn');
   try{const r=await api('/api/create',{first:$('#cFirst').value,last:$('#cLast').value,pos:$('#cPos').value,dob:$('#cDob').value,number:$('#cNum').value,ovr:$('#cOvr').value,role:$('#cRole').value,pot:$('#cPot').value,
       draft_year:$('#cDY').value,draft_pick:$('#cDP').value,draft_round:$('#cDR').value,draft_team:$('#cDT').value,replace_id:placeTeam()?CREPL:null});CREPL=null;$('#cWho').textContent='nobody chosen';setStatus(r);say(r.message+' (not saved yet)','ok');refresh()}catch(e){say(e.message,'err')}};
-document.querySelectorAll('#toolsNav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#toolsNav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tsec').forEach(s=>s.classList.toggle('on',s.dataset.sec===b.dataset.sec));if(b.dataset.sec==='backups')bkLoad();if(b.dataset.sec==='ahlsync')ahlLoadInfo()});
+document.querySelectorAll('#toolsNav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#toolsNav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tsec').forEach(s=>s.classList.toggle('on',s.dataset.sec===b.dataset.sec));if(b.dataset.sec==='backups')bkLoad();if(b.dataset.sec==='ahlsync')ahlLoadInfo();if(b.dataset.sec==='myr')myrLoad()});
 let CSVTEXT='';
 $('#shareBtn').onclick=async()=>{const o=$('#shareOut');o.textContent='Building the zip...';
   try{const r=await fetch('/api/exportpkg?title='+encodeURIComponent($('#shareTitle').value));
@@ -549,3 +549,25 @@ $('#bkTrashOld').onclick=async()=>{
    in the original single inline script it sat after the teams tab (old line 426);
    it now runs last, once every classic script above it has executed. */
 init().catch(e=>say(e.message,'err'));
+// My ratings (issue 14): the cards the user keeps in data/my_ratings.json, compared with the open roster; Apply puts the
+// ticked ones back (one undoable change), Forget removes an entry from the list (the roster is not touched)
+const myr={rows:[],sel:new Set()};
+async function myrLoad(){
+  if(!$('#myrOut'))return;
+  try{const r=await api('/api/myratings');myr.rows=r.rows;myr.sel=new Set(r.rows.filter(x=>x.state==='differs').map(x=>x.key));myrDraw(r.counts)}
+  catch(e){$('#myrOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}}
+function myrDraw(c,log){
+  if(!myr.rows.length){$('#myrOut').innerHTML=(log||'')+'<div class="rcsum">Your ratings list is empty. Open a player, make his card the way you want it, press <b>Apply to this player</b> and then <b>Remember in my ratings</b>.</div>';return}
+  const S={differs:'Differs',same:'Matches',missing:'Not found'};
+  const body=myr.rows.map(x=>`<tr data-key="${esc(x.key)}"><td>${x.state==='differs'?'<input type="checkbox" class="myrTick"'+(myr.sel.has(x.key)?' checked':'')+'>':''}</td><td><b>${esc(x.name)}</b> <span class="hint">born ${x.born}</span></td><td>${esc(x.team||'')}</td><td>${S[x.state]}${x.state==='differs'?': '+esc(x.diff.join(', ')):x.state==='missing'?': '+esc(x.reason):''}</td><td class="hint">${esc(x.saved||'')}</td><td><button class="myrDel" title="Remove him from your ratings list; the roster does not change">Forget</button></td></tr>`).join('');
+  $('#myrOut').innerHTML=(log||'')+`<div class="rcsum">Saved cards: <b>${myr.rows.length}</b>. Different from the open roster: <b>${c.differs}</b> · already the same: <b>${c.same}</b> · not found in it: <b>${c.missing}</b>.</div>`
+    +`<div class="rcbar act"><span style="flex:1"></span><button class="primary" id="myrApply"${myr.sel.size?'':' disabled'} title="Put the ticked cards back on the open roster (one change you can undo; nothing is saved until you press Save)">Apply ticked (${myr.sel.size})</button></div>`
+    +`<div class="rcwrap"><table><thead><tr><th style="width:30px"></th><th>Player</th><th>Now on</th><th>Compared with the open roster</th><th>Saved</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`;
+  document.querySelectorAll('.myrTick').forEach(t=>t.onchange=()=>{const k=t.closest('tr').dataset.key;t.checked?myr.sel.add(k):myr.sel.delete(k);myrDraw(c,log)});
+  document.querySelectorAll('.myrDel').forEach(b=>b.onclick=async()=>{const k=b.closest('tr').dataset.key;try{await api('/api/myratings/forget',{key:k});say('Removed from your ratings list.','ok');myrLoad()}catch(e){say(e.message,'err')}});
+  $('#myrApply').onclick=async()=>{try{const a=await api('/api/myratings/apply',{keys:[...myr.sel]});setStatus(a);refresh();
+    say(a.applied+' card(s) put back (not saved yet).'+(a.failed.length?' '+a.failed.length+' could not be done.':''),a.failed.length?'warn':'ok');
+    const lg=(a.lines.length?'<div class="rcok">'+a.lines.map(l=>'<div>'+esc(l)+'</div>').join('')+'</div>':'')+(a.failed.length?'<div class="issues">'+a.failed.map(f=>'<div>'+esc(f)+'</div>').join('')+'</div>':'');
+    const r=await api('/api/myratings');myr.rows=r.rows;myr.sel=new Set(r.rows.filter(x=>x.state==='differs').map(x=>x.key));myrDraw(r.counts,lg)}catch(e){say(e.message,'err')}};
+}
+$('#myrLoad').onclick=myrLoad;

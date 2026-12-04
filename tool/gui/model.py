@@ -551,6 +551,8 @@ class Model:
         s['bio'] = {'number': d.player_get(i, 'sVRt'), 'birth_year': d.player_get(i, 'qFnd') + 1900,
                     'draft_year': d.player_get(i, 'YKzW') + 1900, 'draft_round': d.player_get(i, 'ccjU'), 'draft_pick': d.player_get(i, 'tTfW'),
                     'free_numbers': numbers.free_numbers(self, i)}     # numbers no teammate wears (the Number picker, issue 13)
+        from ops import myratings
+        s['my_rating'] = myratings.status(self, i, card=s)     # in the user's ratings list? (issue 14)
         return s
 
     # ---- journal (issue #23): state the journal must keep in sync when entries are applied

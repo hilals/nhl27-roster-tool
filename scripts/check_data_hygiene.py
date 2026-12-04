@@ -62,6 +62,7 @@ DENYLIST_PATTERNS = [
     (r"^data/teamsel_log\.txt$", "Diagnostic emulator log"),
     (r"^data/ratings_override\.csv$", "User-local ratings override for sync-created players (issue #21)"),
     (r"^data/links\.json$", "User-local sync name links for search-and-link (issue #20)"),
+    (r"^data/my_ratings\.json(\.new)?$", "User-local saved player cards, My ratings (issue 14)"),
 ]
 
 

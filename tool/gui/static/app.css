@@ -26,6 +26,7 @@ label.f input,label.f select{color:var(--ink);font-size:14px}
 .attrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 14px}
 .attr{display:grid;grid-template-columns:1fr 62px;gap:6px;align-items:center}.attr span{font-size:13px}.attr input{width:62px;text-align:right}
 .attr.chg input{border-color:var(--accent)}
+.myr{margin:12px 0 0;padding:8px 12px;border:1px solid var(--line);border-radius:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.myr .sub{margin:0;flex:1 1 260px}
 .ovrwarn{margin:8px 0 0;padding:8px 12px;border-radius:8px;font-size:13px}.ovrwarn.soft{background:var(--warnbg);color:var(--warn)}.ovrwarn.loud{background:var(--badbg);color:var(--bad);font-weight:600;border:1px solid var(--bad)}
 .ovrnote{color:var(--mute);font-size:12px;margin-top:2px}
 h3{margin:18px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
