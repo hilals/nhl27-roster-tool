@@ -93,4 +93,4 @@ def test_two_real_players_on_one_game_player_exact_name_wins(monkeypatch):
     monkeypatch.setattr(dailyfaceoff, 'injured_by_team', lambda refresh=False: ({}, None))
     r = so.realcheck(m, refresh=False)
     assert m._real == {0: 'UTA'}
-    assert [(x['name'], x['kind']) for x in r['not_on_team']] == [('Andre Lee', 'missing')]
+    assert [(x['name'], x['kind']) for x in r['not_on_team'] if x['kind'] != 'number'] == [('Andre Lee', 'missing')]   # the stub wears no number

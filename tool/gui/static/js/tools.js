@@ -80,7 +80,7 @@ function rcTable(){
   const SV=V.filter(x=>x.kind!=='parked');const allOn=SV.length&&SV.every(x=>rc.sel.has(rcKey(x)));
   $('#rcTbl').innerHTML='<table><thead><tr><th style="width:30px;cursor:default"><input type="checkbox" id="rcHead"'+(allOn?' checked':'')+'></th>'+H.map(h=>`<th data-k="${h[0]}" class="${rc.sort===h[0]?'on':''}">${h[1]}${rc.sort===h[0]?(rc.dir>0?' ▲':' ▼'):''}</th>`).join('')+'</tr></thead><tbody>'
    +V.map(x=>{const k=rcKey(x);return `<tr class="rcrow${rc.sel.has(k)?' on':''}${x.kind==='parked'?' parked':''}" data-key="${k}"><td>${x.kind==='parked'?'':'<input type="checkbox"'+(rc.sel.has(k)?' checked':'')+'>'}</td><td>${esc(x.name)}</td><td>${esc(x.pos||'')}</td><td>${esc(x.team)}</td><td class="${x.id==null?'miss':''}">${x.id==null?'not in the game':esc(x.where)}${x.kind==='parked'?' <span class="hint">- no NHL roster spot</span>':''}</td></tr>`}).join('')+'</tbody></table>';
-  const c=rcCounts();$('#rcMove').textContent='Move selected ('+c.mv+')';$('#rcMove').disabled=rc.busy||!c.mv;
+  const c=rcCounts();$('#rcMove').textContent='Apply selected ('+c.mv+')';$('#rcMove').disabled=rc.busy||!c.mv;
   $('#rcMake').textContent='Create missing ('+c.cr+')';$('#rcMake').disabled=rc.busy||!c.cr;
   $('#rcCnt').textContent=V.length+' shown, '+(c.mv+c.cr)+' selected';
   $('#rcHead').onchange=e=>{SV.forEach(x=>e.target.checked?rc.sel.add(rcKey(x)):rc.sel.delete(rcKey(x)));rcTable()};
@@ -89,15 +89,16 @@ function rcTable(){
 }
 function rcDraw(r,log){
   rc.rows=r.not_on_team;rc.info=r;const keep=new Set(rc.rows.map(rcKey));rc.sel=new Set([...rc.sel].filter(k=>keep.has(k)));
-  const nm=rc.rows.filter(x=>x.kind==='missing').length,np=rc.rows.filter(x=>x.kind==='parked').length,nw=rc.rows.length-nm-np;if(rc.kind==='move'&&!nw)rc.kind='all';
+  const nm=rc.rows.filter(x=>x.kind==='missing').length,np=rc.rows.filter(x=>x.kind==='parked').length,nn=rc.rows.filter(x=>x.kind==='number').length,nw=rc.rows.length-nm-np-nn;
+  if(rc.kind==='move'&&!nw)rc.kind=nn?'number':'all';if(rc.kind==='number'&&!nn)rc.kind='all';
   const info=(r.source==='live'?'<div class="rcsum">Compared with the NHL rosters downloaded just now ('+esc(r.as_of)+').</div>':'<div class="issues">'+esc(r.warning)+' Saved copy from '+esc(r.as_of)+'.</div>')
     +(r.changes&&r.changes.length?'<div class="rcsum">Changes since the previous saved copy: '+r.changes.map(c=>esc(c.name)+' '+esc(c.from)+' → '+esc(c.to)).join(', ')+'.</div>':'');
-  $('#rcOut').innerHTML=(log||'')+info+`<div class="rcsum">${r.checked} real NHL players checked: <b>${nw}</b> need a move, <b>${np}</b> are on their NHL club's farm team (no NHL roster spot), <b>${nm}</b> are missing from the game.</div>`
+  $('#rcOut').innerHTML=(log||'')+info+`<div class="rcsum">${r.checked} real NHL players checked: <b>${nw}</b> need a move, <b>${nn}</b> wear another number in real life, <b>${np}</b> are on their NHL club's farm team (no NHL roster spot), <b>${nm}</b> are missing from the game.</div>`
    +(np?'<div class="rcsum">"On farm team" is normal: the real NHL lists hold more players than the game\'s NHL teams have roster spots, so the extras are kept on the club\'s farm team (AHL). Nothing to fix there, and they cannot be moved.</div>':'')
    +(rc.rows.length?`<div class="rcbar"><input type="text" id="rcQ" placeholder="Filter by name or team…" value="${esc(rc.q)}">
-     <button class="chip" data-kind="move" title="Players who play for another team in real life than in the game">Needs a move (${nw})</button><button class="chip" data-kind="missing" title="Real players who do not exist in the game yet">Missing (${nm})</button><button class="chip" data-kind="parked" title="Players already on their farm team">On farm team (${np})</button><button class="chip" data-kind="all" title="Show every row">All (${rc.rows.length})</button></div>
+     <button class="chip" data-kind="move" title="Players who play for another team in real life than in the game">Needs a move (${nw})</button><button class="chip" data-kind="number" title="Players on the right team who wear another number in real life">Wrong number (${nn})</button><button class="chip" data-kind="missing" title="Real players who do not exist in the game yet">Missing (${nm})</button><button class="chip" data-kind="parked" title="Players already on their farm team">On farm team (${np})</button><button class="chip" data-kind="all" title="Show every row">All (${rc.rows.length})</button></div>
      <div class="rcbar act"><button id="rcAll" title="Tick every row currently shown">Select all shown</button><button id="rcNone" title="Untick every row">Select none</button><span class="rcsum" id="rcCnt" style="margin:0 0 0 6px"></span>
-     <span style="flex:1"></span><button class="primary" id="rcMove" disabled title="Move the ticked players to the teams shown">Move selected (0)</button><button class="primary" id="rcMake" disabled title="Create the ticked players that are missing from the game">Create missing (0)</button></div><div class="rcwrap" id="rcTbl"></div>`:'<div class="rcsum">Everything matches.</div>');
+     <span style="flex:1"></span><button class="primary" id="rcMove" disabled title="Move the ticked players to the teams shown and give them their real number. A teammate who wears that number gets a free one.">Apply selected (0)</button><button class="primary" id="rcMake" disabled title="Create the ticked players that are missing from the game">Create missing (0)</button></div><div class="rcwrap" id="rcTbl"></div>`:'<div class="rcsum">Everything matches.</div>');
   if(!rc.rows.length)return;
   const chips=()=>document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.kind===rc.kind));chips();
   document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{rc.kind=c.dataset.kind;chips();rcTable()});
@@ -105,7 +106,7 @@ function rcDraw(r,log){
   $('#rcAll').onclick=()=>{rcVisible().filter(x=>x.kind!=='parked').forEach(x=>rc.sel.add(rcKey(x)));rcTable()};
   $('#rcNone').onclick=()=>{rc.sel.clear();rcTable()};
   const run=async(url,body,label)=>{rc.busy=true;rcTable();$('#rcCnt').textContent=label;
-    try{const a=await api(url,body);setStatus(a);const n=a.moved??a.created;say(n+' player(s) '+(a.moved!==undefined?'moved':'created')+' (not saved yet).'+(a.failed.length?' '+a.failed.length+' could not be done.':''),a.failed.length?'warn':'ok');refresh();
+    try{const a=await api(url,body);setStatus(a);const n=a.moved??a.created;say(n+' player(s) '+(a.moved!==undefined?'moved':'created')+(a.renumbered?', '+a.renumbered+' given their real number':'')+' (not saved yet).'+(a.failed.length?' '+a.failed.length+' could not be done.':''),a.failed.length?'warn':'ok');refresh();
       rc.sel.clear();rc.busy=false;const rr=await api('/api/realcheck?refresh=0');
       rcDraw(rr,(a.lines.length?'<div class="rcok">'+a.lines.map(l=>'<div>'+esc(l)+'</div>').join('')+'</div>':'')+(a.failed.length?'<div class="issues"><div><b>'+a.failed.length+' could not be done</b> (usually because neither that NHL team nor its AHL team has a spare player at the position):</div><details><summary>Show the list</summary>'+a.failed.map(f=>'<div>'+esc(f)+'</div>').join('')+'</details></div>':''))}
     catch(e){rc.busy=false;say(e.message,'err');rcTable()}};
