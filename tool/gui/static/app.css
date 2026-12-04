@@ -247,3 +247,4 @@ button.cmpx:hover:not(:disabled){border-color:var(--bad);color:var(--bad);backgr
 .banner a{color:var(--accent);font-weight:600}.banner button{margin-left:auto}
 .nrList{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:8px 0}.nrPick{display:block;padding:6px 10px;border-bottom:1px solid var(--line);cursor:pointer}.nrPick:hover{background:var(--bg)}
 a{color:var(--accent)}a:hover{text-decoration-thickness:2px}
+.tnote{margin:10px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);color:var(--mute);font-size:13px}

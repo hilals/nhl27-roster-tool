@@ -431,7 +431,7 @@ class Model:
         for r in blocks[t]:
             ps = occ.get(r) or []
             if not ps:
-                if owner.get(r) is None: empty += 1
+                if owner.get(r) is None and not self._leftover_row(r, on, slots): empty += 1
                 continue
             for p in ps:
                 s = self.summary(p)
@@ -447,6 +447,29 @@ class Model:
         if self._spots_mixed(blocks[t]):
             issues = [SPOTS_MIXED] + issues
         return players, dsk, dg, issues, nr
+
+    def _leftover_row(self, r, on, slots):
+        """True for an empty roster row that comes with EA's roster and does nothing: it lies past the roster table's
+        record count (the tool never adds rows there), nobody dresses from it and it holds no line spot. Utah's shipped
+        roster has one. It is not a problem to fix, so it is shown as a note, not counted as an empty roster row."""
+        d = self.d; E = d.E
+        return (r >= getattr(E, 'rec_cnt', E.n) and not d.get(E, d.ef, r, on)
+                and not any(d.get(E, d.ef, r, b) for b in slots))
+
+    def _leftover_note(self, t, idx):
+        """The grey note for the team page about its leftover empty roster rows (see _leftover_row), or None."""
+        blocks, occ, norow, on, slots = idx
+        loose = [r for r in blocks[t] if not occ.get(r) and self._leftover_row(r, on, slots)]
+        if loose and hasattr(self.d, 'L'):
+            import lineup
+            owner = lineup._row_players(self, loose)
+            loose = [r for r in loose if owner.get(r) is None]
+        if not loose: return None
+        name = self.club_name(t + 1) or sync.TEAM_NAME[t]
+        if len(loose) == 1:
+            return "%s has one empty roster spot. It came with EA's roster and doesn't affect the lines or games, so there is nothing to fix." % name
+        return ("%s has %d empty roster spots. They came with EA's roster and don't affect the lines or games, so there is nothing to fix."
+                % (name, len(loose)))
 
     def _spots_mixed(self, rows):
         """True when the team's line spot columns are not each held by exactly one of its roster rows (the rule of
@@ -485,8 +508,10 @@ class Model:
         players, dsk, dg, issues, nr = self._team_state(t, idx)
         order = {'F': 0, 'D': 1, 'G': 2}
         players.sort(key=lambda s: (order[s['group']], not s['dressed'], -s.get('ovr', 0)))
+        note = self._leftover_note(t, idx)
         return {'team': tri, 'players': players, 'not_dressable': nr, 'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues,
-                'lines_readable': SPOTS_MIXED not in issues}   # False: Fix lines / Set lines are refused
+                'lines_readable': SPOTS_MIXED not in issues,   # False: Fix lines / Set lines are refused
+                'notes': [note] if note else []}
 
     def team_by_number(self, n):
         """Roster payload by team number (issue #9, plan item 09): the team() keys
