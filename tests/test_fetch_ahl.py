@@ -157,7 +157,8 @@ def test_ahlsync_fetch_route(srv, monkeypatch):
         return {'ok': True, 'teams': 32, 'players': 818, 'path': 'dummy'}
 
     monkeypatch.setattr('fetch_ahl.fetch_ahl_rosters', fake_fetch)
-    req = urllib.request.Request(srv + '/api/ahlsync/fetch', data=b'{}', headers={'Content-Type': 'application/json'}, method='POST')
+    req = urllib.request.Request(srv + '/api/ahlsync/fetch', data=b'{}',
+                                 headers={'Content-Type': 'application/json', 'X-NHL27-Editor': '1'}, method='POST')   # issue #15
     with urllib.request.urlopen(req, timeout=5) as resp:
         assert resp.status == 200
         body = json.loads(resp.read().decode())

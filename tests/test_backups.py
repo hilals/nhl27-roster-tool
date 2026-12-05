@@ -223,7 +223,8 @@ def api(model_state, bk_tree, monkeypatch):
 
     def call(method, path, body=None):
         req = urllib.request.Request("http://127.0.0.1:%d%s" % (s.server_address[1], path),
-                                     method=method, data=(json.dumps(body).encode() if body is not None else None))
+                                     method=method, data=(json.dumps(body).encode() if body is not None else None),
+                                     headers={'X-NHL27-Editor': '1'})   # issue #15: the API only answers the editor page
         try:
             with urllib.request.urlopen(req) as r:
                 return r.status, json.loads(r.read() or b"{}")
