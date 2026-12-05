@@ -30,11 +30,34 @@ if __name__=='__main__':
         print(s,'bad:',check(db))
 
 def check_index(folder):
-    """True when every INDEX entry points inside DATA and the entries end exactly at the end of DATA."""
+    """True when every INDEX entry or extent lies inside DATA and none overlap (issue #16).
+
+    The rule is the same for both INDEX layouts: the fixed 320-byte one (four
+    80-byte single-extent entries) and the extent layout a game-saved slot uses
+    (any other length: a 48-byte header with the extent count at +32, then
+    n_ext x 32-byte extents, parsed like nhlsave.read_chunks). Gaps between
+    entries and extra bytes at the end of DATA are fine - the save reader keeps
+    those bytes as-is - and a cut-off file still fails, because its last entry
+    points past the end."""
     d = open(os.path.join(folder, 'DATA'), 'rb').read(); idx = open(os.path.join(folder, 'INDEX'), 'rb').read()
-    ends = []
-    for k in range(0, len(idx), 0x50):
-        f, sz, st, en = struct.unpack_from('<4Q', idx, k + 32)
-        if en > len(d) or en - st != sz: return False
-        ends.append(en)
-    return max(ends) == len(d)
+    spans = []
+    if len(idx) == 320:
+        for k in range(0, 320, 0x50):
+            _f, sz, st, en = struct.unpack_from('<4Q', idx, k + 32)
+            if en - st != sz: return False      # the entry's size must match its span
+            spans.append((st, en))
+    else:
+        pos = 0
+        while pos + 48 <= len(idx):
+            n_ext = struct.unpack_from('<Q', idx, pos + 32)[0]
+            pos += 48
+            for _ in range(n_ext):
+                if pos + 32 > len(idx): return False      # extents cut off mid-list
+                st, en = struct.unpack_from('<QQ', idx, pos)
+                pos += 32
+                spans.append((st, en))
+    if not spans: return False
+    for st, en in spans:
+        if en < st or en > len(d): return False
+    spans.sort()
+    return all(b[0] >= a[1] for a, b in zip(spans, spans[1:]))

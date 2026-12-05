@@ -8,6 +8,7 @@ import os
 import struct
 
 import nhlsave
+import verify_crc
 
 HDR = b"\x00" * 8
 
@@ -84,6 +85,53 @@ def test_rebuilt_index_has_one_extent_per_chunk_at_the_written_positions():
         assert new[pos:pos + 32].rstrip(b"\0") == name
         assert struct.unpack_from("<4Q", new, pos + 32) == (1, e - s, s, e)
         pos += 80
+
+
+# ---------------------------------------------------------------- check_index (issue #16)
+
+def _slot(tmp_path, data, index, name="s"):
+    folder = tmp_path / name
+    _write_slot(folder, data, index)
+    return str(folder)
+
+
+def test_320_index_with_extra_bytes_at_end_of_data_passes(tmp_path):
+    """The game-saved slots can keep unused bytes at the end of DATA and the
+    reader keeps them as-is, so a 320-byte INDEX that stops before the end of
+    DATA is not corruption (issue #16 dropped the 'ends exactly at the end' rule)."""
+    c1 = _chunk(b"a" * 20); c2 = _chunk(b"b" * 40)
+    data = c1 + c2 + b"extra bytes the game left at the end"
+    index = (_entry(b"one", [(0, len(c1))]) + _entry(b"two", [(len(c1), len(c1) + len(c2))])
+             + _entry(b"pad", [(0, 0)]) + _entry(b"pad", [(0, 0)]))
+    assert len(index) == 320
+    assert verify_crc.check_index(_slot(tmp_path, data, index))
+
+
+def test_extent_layout_index_with_a_multi_extent_entry_passes(tmp_path):
+    """A game-saved slot's INDEX (extent layout, one entry split in two extents)
+    passes: the old fixed-stride parse misread it and reported it corrupt."""
+    db = bytes(range(256)) * 40
+    data, index = _game_saved_slot(db)
+    assert len(index) != 320
+    assert verify_crc.check_index(_slot(tmp_path, data, index))
+
+
+def test_extent_past_end_of_data_fails(tmp_path):
+    data = _chunk(b"a" * 20) + _chunk(b"b" * 40)
+    index = _entry(b"one", [(0, len(data) + 5)])          # a cut-off file: points past DATA
+    assert not verify_crc.check_index(_slot(tmp_path, data, index))
+
+
+def test_overlapping_extents_fail(tmp_path):
+    data = _chunk(b"a" * 20) + _chunk(b"b" * 40)
+    index = _entry(b"one", [(0, 30)]) + _entry(b"two", [(20, 60)])
+    assert not verify_crc.check_index(_slot(tmp_path, data, index))
+
+
+def test_extent_list_cut_off_mid_way_fails(tmp_path):
+    data = _chunk(b"a" * 20)
+    index = _entry(b"one", [(0, 36)])[:60]                # header + part of one extent
+    assert not verify_crc.check_index(_slot(tmp_path, data, index))
 
 
 def test_fixed_320_index_still_uses_the_old_path():
