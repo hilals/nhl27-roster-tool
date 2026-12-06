@@ -243,7 +243,9 @@ class Model:
         for i in range(self.G.rec_cnt): self.gby.setdefault(d.get(self.G, self.gf, i, 'wBIz'), i)
         self.snap = {}; self.edited = set(); self.log = []
         self.num_snap = {}      # player -> jersey number before his first number edit (per-player Undo, issue 13)
-        self.names = [(sync.fixm(d.first(i)), sync.fixm(d.last(i))) for i in range(d.P.n)]
+        # sized to the table's capacity, not d.P.n (= rec_cnt, issue 21): a created player gets the next
+        # index past the count and his name is set with m.names[newp] = ..., so there must be room for him
+        self.names = [(sync.fixm(d.first(i)), sync.fixm(d.last(i))) for i in range(d.P.cap)]
         # Search index (issue #34): built once per loaded save; kept fresh by
         # sidx_touch (edits) and sidx_structural (team moves / new players).
         self.sidx = searchindex.PlayerIndex(self)

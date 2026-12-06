@@ -55,6 +55,13 @@ class DB:
         self.db = db
         self.tabs = load_by_tag(bytes(db))
         self.P = self.tabs['ubPc']; self.L = self.tabs['ZBac']; self.E = self.tabs['eGlu']
+        # Players are only the records below ubPc's record count (issue 21). edb sets every table's n to its
+        # capacity; for ubPc the records past rec_cnt are unused table space: on a test slot 4109 of the 4355
+        # have no name and the rest are broken fragments, none is on an NHL team, every player the tool
+        # creates lands below the count (newplayers._bump_count raises it and n with it), and the save's
+        # table CRC covers only rec_cnt records. Other tables keep n = capacity; roster rows (eGlu) past their
+        # count are still an open question (ROADMAP.md).
+        self.P.n = self.P.rec_cnt
         self.pf = {f[0]: f for f in self.P.fields}
         self.FIRST, self.LAST, self.NAME_LEN = name_layout(self.pf)
         self.lf = {f[0]: f for f in self.L.fields}

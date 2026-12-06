@@ -1,12 +1,12 @@
 """Player search index for the GUI (issue #34, plan item 34).
 
-One dict per player id, aligned with Model.names over range(d.P.n) — the table
-CAPACITY (edb.py sets T.n = T.cap once at parse). Zero-padded records beyond
-rec_cnt sit in the index with empty names and are skipped by the unnamed
-filter, exactly like the old linear scan. Players the tool creates land in the
-same gap, so a full rebuild after a structural op (create / trade / replace /
-release) picks them up: Model.sidx_structural() marks the index stale and the
-next search() rebuilds it lazily.
+One dict per player id over range(d.P.n) — ubPc's RECORD COUNT (issue 21:
+rostermod.DB sets P.n = P.rec_cnt; the records past it are unused table space,
+mostly nameless, some with broken names, and never shown). Players the tool
+creates are appended at the count and raise it, so a full rebuild after a
+structural op (create / trade / replace / release) picks them up:
+Model.sidx_structural() marks the index stale and the next search() rebuilds
+it lazily.
 
 Row fields:
   static  id first last namekey number(dXSB) team(tri) parent(tri) club lvl
