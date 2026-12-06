@@ -4,7 +4,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.abspath(os.path.join(HERE, '..'))
 sys.path.insert(0, TOOL)
 import nhlsave, sync, eaattr, newplayers, ovr_calc, xfdata, xfactors27
-from rostermod import DB
+from rostermod import DB, team_names
 import journal
 import verify_crc
 import leagueteams  # non-NHL team listings (issue #8), same directory
@@ -278,14 +278,12 @@ class Model:
         return sync.TEAM_NAME.get(t - 1, '') if 1 <= t <= 32 else ''
     def age(self, i): return 2026 - (self.d.player_get(i, 'qFnd') + 1900)
     def club_name(self, t):
-        """name of any team (AHL / junior / Euro) by 1-based dXSB"""
+        """name of any team (AHL / junior / Euro) by 1-based dXSB; "Team N" when the
+        number has no kOtt record. Names come from the buDa field, never the record
+        position (issue #19): position names team 329 "USA" while buDa says Kazakstan."""
         if not hasattr(self, '_tn'):
-            import re
-            self._tn = {}; db = self.d; K = db.tabs['kOtt']
-            for k in range(K.n):
-                m_ = re.findall(rb'[ -~]{3,}', bytes(db.db[K.rec0 + k * K.rs:K.rec0 + (k + 1) * K.rs]))
-                self._tn[k] = m_[0].decode('latin1') if m_ else str(k)
-        return self._tn.get(t - 1, '')
+            self._tn = team_names(self.d)
+        return self._tn.get(t, 'Team %d' % t) if t > 0 else ''
     def parent_tri(self, i):
         p = self.d.player_get(i, 'dbBW')
         return sync.TEAM_NAME.get(p - 1, '') if 1 <= p <= 32 else ''

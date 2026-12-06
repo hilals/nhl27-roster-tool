@@ -1,8 +1,31 @@
 """Helpers to edit a decoded NHL 27 DB (bytearray) - players, jerseys, team moves."""
+import re
 import struct
 from edb import load_by_tag, intfields
 
 FIRST_NAME, LAST_NAME = 'HdeP', 'QbMR'   # ubPc string fields (type 0)
+
+def team_names(db):
+    """{team number: name} read from kOtt by the buDa field, never by record position
+    (issue #19): in NHL 27 the record order and buDa disagree past about team 240 -
+    position named team 329 "USA" while its buDa says Kazakstan. Team number = buDa + 1.
+    Records with buDa = 0 are skipped except record 0, which is Anaheim (team 1); the
+    other 50 are unnamed empty shells. The name is the first printable run of the
+    record, extracted the way the old positional code did it (accented names come out
+    as fragments). Numbers with no record are absent from the map; callers show "Team N"."""
+    K = db.tabs['kOtt']
+    kf = {f[0]: f for f in K.fields}
+    out = {}
+    for k in range(K.n):
+        num = db.get(K, kf, k, 'buDa') + 1
+        if num == 1 and k != 0:
+            continue                        # buDa = 0 shells; only record 0 is Anaheim
+        b = bytes(db.db[K.rec0 + k * K.rs:K.rec0 + (k + 1) * K.rs])
+        m = re.findall(rb'[ -~]{3,}', b)
+        if m:
+            out.setdefault(num, m[0].decode('latin1'))
+    return out
+
 
 def name_layout(pf):
     """(first byte, last byte, length) of the name strings in a ubPc record, from the
