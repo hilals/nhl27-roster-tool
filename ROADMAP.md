@@ -25,7 +25,12 @@ Built, still to check in game:
 - The 7 tables NHL 27 added (59 instead of 52) are not decoded.
 - Line rewrites are refused for teams whose line spots are mixed up in the roster until Repair line spots has run.
 - Portraits: Faceoff has no portrait override, so custom pictures do not show in game.
-- Whether the game reads roster rows past the roster table's record count is unknown (ask before changing row counts).
+- Records past a table's record count:
+  - **Players (ubPc): answered (issue 21).** On a test slot, 4355 records sit past the count. 4109 of them have no
+    name, and the rest are broken fragments (a control character before the first name, an empty last name). None is
+    on an NHL team, every player the tool creates lands below the count, and the save's table CRC covers only counted
+    records. The editor now treats only counted records as players.
+  - **Roster rows (eGlu): still unknown** whether the game reads rows past the count (ask before changing row counts).
 
 ## 3. Principles
 

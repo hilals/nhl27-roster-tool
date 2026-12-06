@@ -136,6 +136,8 @@ def _bump_count(d, T, n=1):
     assert cnt + n <= cap, (T.tag if hasattr(T, 'tag') else T.t, cnt, cap)
     struct.pack_into('<H', d.db, T.t + 22, cnt + n)
     T.rec_cnt = cnt + n
+    if getattr(T, 'n', None) == cnt:
+        T.n = cnt + n   # a table whose n follows its record count (ubPc, issue 21) grows with it
     return cnt          # index of the first new row
 
 def _append_copy(d, T, src_row):

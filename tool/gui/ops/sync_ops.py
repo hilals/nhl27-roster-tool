@@ -166,7 +166,7 @@ def apply_moves(m, ids):
     d._maps = None
     # numbers: the selected players wear their real NHL number; anyone who changed team keeps his number unless it is
     # taken there, then he gives way (a player already on the team keeps his)
-    moved = [p for p in range(d.P.n) if d.player_get(p, 'dXSB') != team0[p]]
+    moved = [p for p in range(d.P.n) if p >= len(team0) or d.player_get(p, 'dXSB') != team0[p]]
     nlog = _settle_real(m, [d.player_get(p, 'dXSB') for p in moved + sel], sel, newcomers=set(moved))
     if nlog: log.append('Numbers: ' + '; '.join(nlog) + '.')
     return {'moved': done, 'renumbered': renum, 'lines': log, 'failed': failed}
