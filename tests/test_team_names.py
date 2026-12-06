@@ -15,14 +15,16 @@ KOTT_RS = 480
 
 
 def _build(records):
-    """records = [(buDa, name), ...] in table order. buDa/vfEq (which agree in
-    real saves) are the first two u16 fields; the name sits at byte 16 so the
-    first printable run of the record is the name, whatever the fields hold."""
+    """records = [(buDa, name), ...] in table order; name is str or raw bytes.
+    The layout mirrors the real records: the name sits at byte 11, NUL-padded,
+    and buDa/vfEq (which agree in real saves) at byte 40 - so the first
+    printable run of the record is the name, whatever the fields hold, and a
+    buDa >= 128 (a high byte) can never shadow it."""
     specs = [
         ('ubPc', 104, 0, [('wBIz', 4, 24), ('HdeP', 51 * 8, 25 * 8, 0), ('QbMR', 76 * 8, 25 * 8, 0)]),
         ('ZBac', 8, 0, [('ykFq', 0, 24), ('vfEq', 24, 24)]),
         ('eGlu', 18, 0, [('dXSB', 0, 8), ('toWX', 8, 8), ('XSWT', 16, 24)]),
-        ('kOtt', KOTT_RS, len(records), [('buDa', 0, 16), ('vfEq', 16, 16)]),
+        ('kOtt', KOTT_RS, len(records), [('buDa', 320, 16), ('vfEq', 336, 16)]),
     ]
     n = len(specs)
     base = 0x18 + 8 * n                                    # edb.table_base
@@ -47,8 +49,9 @@ def _build(records):
     K = d.tabs['kOtt']
     for k, (bu, name) in enumerate(records):
         o = K.rec0 + k * K.rs
-        struct.pack_into('<II', blob, o, bu, bu)          # buDa and vfEq agree, as in real saves
-        blob[o + 16:o + 40] = name.encode('latin1')[:23].ljust(24, b'\0')
+        struct.pack_into('<II', blob, o + 40, bu, bu)     # buDa and vfEq agree, as in real saves
+        raw = name if isinstance(name, bytes) else name.encode('latin1')
+        blob[o + 11:o + 35] = raw[:23].ljust(24, b'\0')   # name at byte 11, NUL-terminated
     return DB(bytes(blob))
 
 
@@ -81,9 +84,17 @@ def test_record_without_a_printable_name_is_absent():
     assert team_names(d) == {}
 
 
-def test_accented_names_come_out_as_fragments():
-    """The extraction is the first printable run, as the old positional code did:
-    a non-ASCII byte splits the name ('Färjestad' -> 'rjestads'). Pinned so the
-    display quirk is a known constant, not a surprise."""
-    d = _build([(178, 'Färjestads')])
-    assert team_names(d) == {179: 'rjestads'}
+def test_accented_names_decode_in_full():
+    """The kOtt names are UTF-8 (issue 19 follow-up): accented clubs must come
+    out whole, not chopped at the accent byte into fragments ('bec', 'lunda',
+    'nchen') as the old ASCII-only run did."""
+    d = _build([(128, b'Qu\xc3\xa9bec'), (179, b'F\xc3\xa4rjestads'), (212, b'M\xc3\xbcnchen')])
+    assert team_names(d) == {129: 'Québec', 180: 'Färjestads', 213: 'München'}
+
+
+def test_invalid_leading_bytes_are_trimmed():
+    """The two $-prefixed mode shells carry junk bytes before the name; those
+    decode to replacement characters, which team_names trims, so the shell
+    still reads as '$PACIFIC' instead of garbage (issue 19 follow-up)."""
+    d = _build([(882, b'\x93\xfd$PACIFIC')])
+    assert team_names(d) == {883: '$PACIFIC'}

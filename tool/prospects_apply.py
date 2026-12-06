@@ -63,8 +63,9 @@ def _band(key):
 
 def _name_match(g, b):
     """The club-name matching rule by_club has always used: equal, or one is a
-    >=4-char prefix of the other (the kOtt names come out as fragments of
-    accented club names, so prefix matching is what finds them)."""
+    >=4-char prefix of the other (the kOtt names are short forms - 'Köln'
+    matches the normalised 'kolner', 'Färjestads' matches 'farjestad' - so
+    prefix matching is what finds them)."""
     return bool(g) and (g == b or (len(g) >= 4 and len(b) >= 4 and (b.startswith(g) or g.startswith(b))))
 
 CHL = {k.upper(): _band(k) for k in ('ohl', 'qmjhl', 'whl')}
@@ -75,8 +76,10 @@ LEAGUE_POOL = {c: list(range(_band(k)[0], _band(k)[1] + 1))
                             ('SWISS', 'swiss_nl'), ('GERMANY', 'del'))}
 #: European club aliases by normalised club name, resolved through the
 #: buDa-based name map at runtime (issue 19: the old fixed numbers named
-#: different clubs in NHL 27 - 127 is Halifax now, not Quebec).
-ALIAS = ('quebec', 'frolunda', 'farjestad', 'linkoping', 'timra', 'vaxjo', 'assat', 'dusseldorf',
+#: different clubs in NHL 27 - 127 is Halifax now, not Quebec). 'dusseldorf'
+#: was dropped: measured on the RC1 copy, NHL 27's DEL band (207-220) has no
+#: Düsseldorf club at all, so the alias could never resolve.
+ALIAS = ('quebec', 'frolunda', 'farjestad', 'linkoping', 'timra', 'vaxjo', 'assat',
          'koln', 'munchen', 'sodertalje', 'brynas', 'lulea', 'djurgarden')
 #: US-based CHL clubs by name (issue 19), resolved through the name map at
 #: runtime. In the old game these were the fixed numbers 138/144/150/151/153/
@@ -94,6 +97,8 @@ def junk(t):
     Top Prospects teams - 157/158 are WHL clubs now."""
     lg = leagues.league_of(t)
     return t == 0 or lg is None or not lg.playable
+
+
 class Placer:
     def __init__(self, sy, valid):
         self.valid = valid

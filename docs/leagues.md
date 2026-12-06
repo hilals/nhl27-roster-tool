@@ -22,10 +22,11 @@ differs between the two saves; per-tag content is identical. RC5 is used as the 
   (0 = free agent); it can only represent teams 1–63, so the owner column is meaningless above that.
   Used the same way in `rostermod.swap_players` / `sync.apply` (owner = parent NHL club).
 - Names: first printable (latin1, ≥3 char) run in the `kOtt` record — the same extraction as
-  `sync.Sync.__init__`. **Limitation:** the regex splits on every non-ASCII byte, so names with
+  `sync.Sync.__init__` used at the time. **Limitation:** the regex splits on every non-ASCII byte, so names with
   accented characters come out as fragments (e.g. dXSB 167 stores "Södertälje SK" and the first run
   is `dert`; the full record dump in the script output shows all fragments: `dert`, `lje`, `SSK`).
   Affected mostly in the Swedish/SHL/DEL/Czech bands. See "Full kOtt record dumps" in the script output.
+  (The NHL 27 tool no longer does this - it decodes the full UTF-8 name; see the NHL 27 section.)
 
 Save totals: 13,300 players (`ubPc`), 19,030 roster rows (`eGlu`), 577 team records (`kOtt`),
 4,881 free agents (`dXSB = 0`).
@@ -224,9 +225,11 @@ the EA base roster where RC1 holds user edits (e.g. Liiga's Kalpa shows 115 play
   502, 548, 560, 562, 564, 566, 567, 569–571, 592, 816, 819, 820, 823, 825, 826, 829, 946, 951,
   954, 987. They show as "Team N". 501/502 (22 players each) are the previous game's "Circuit 9"
   teams; in NHL 27 they carry no name at all.
-- Name extraction is unchanged (first printable run of the record); accented names still come out
-  as fragments (`bec` = Québec, `dert` = Södertälje, `rjestads` = Färjestad, `lunda` = Frölunda,
-  `Link` = Linköping, `lner` = Köln, `ASS` = Ässät; `nchen` at 216 stayed undecoded).
+- Name extraction (issue 19 follow-up): the first run of printable bytes of the record (ASCII plus
+  the UTF-8 high bytes 0x80-0xFF), decoded as UTF-8 - accented clubs come out whole (`Québec`,
+  `Södertälje`, `Färjestads`, `Frölunda`, `Linköping`, `Köln`, `Ässät`, `München`). The two
+  $-prefixed mode shells (883, 900) carry invalid bytes before the name; those decode to
+  replacement characters, which are trimmed, so they read as `$PACIFIC` / `$BURNABY`.
 
 ### NHL 27 league bands (measured, all confirmed against names and player counts)
 

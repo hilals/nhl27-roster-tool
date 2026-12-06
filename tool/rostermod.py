@@ -3,6 +3,10 @@ import re
 import struct
 from edb import load_by_tag, intfields
 
+#: the first run of these bytes in a kOtt record is the team name: ASCII text plus
+#: the UTF-8 high bytes (the names are UTF-8 - 'Québec' - issue 19 follow-up)
+_NAME_RUN = re.compile(rb'[\x20-\x7e\x80-\xff]+')
+
 FIRST_NAME, LAST_NAME = 'HdeP', 'QbMR'   # ubPc string fields (type 0)
 
 def team_names(db):
@@ -10,9 +14,15 @@ def team_names(db):
     (issue #19): in NHL 27 the record order and buDa disagree past about team 240 -
     position named team 329 "USA" while its buDa says Kazakstan. Team number = buDa + 1.
     Records with buDa = 0 are skipped except record 0, which is Anaheim (team 1); the
-    other 50 are unnamed empty shells. The name is the first printable run of the
-    record, extracted the way the old positional code did it (accented names come out
-    as fragments). Numbers with no record are absent from the map; callers show "Team N"."""
+    other 50 are unnamed empty shells.
+
+    The name is the first run of printable bytes of the record - ASCII 0x20-0x7E plus
+    the UTF-8 high bytes 0x80-0xFF - decoded as UTF-8 with errors='replace' (issue 19
+    follow-up: the kOtt names are UTF-8, 'Qu\\xc3\\xa9bec', and the old ASCII-only run
+    chopped accented clubs into fragments - 'bec', 'lunda', 'nchen'). A leading invalid
+    byte (the two $-prefixed mode shells carry junk before the name) decodes to
+    replacement characters, which are trimmed; a record with nothing printable is absent
+    from the map and callers show "Team N"."""
     K = db.tabs['kOtt']
     kf = {f[0]: f for f in K.fields}
     out = {}
@@ -21,9 +31,11 @@ def team_names(db):
         if num == 1 and k != 0:
             continue                        # buDa = 0 shells; only record 0 is Anaheim
         b = bytes(db.db[K.rec0 + k * K.rs:K.rec0 + (k + 1) * K.rs])
-        m = re.findall(rb'[ -~]{3,}', b)
+        m = _NAME_RUN.search(b)
         if m:
-            out.setdefault(num, m[0].decode('latin1'))
+            name = m.group(0).decode('utf-8', 'replace').lstrip('\ufffd')
+            if name:
+                out.setdefault(num, name)
     return out
 
 

@@ -60,3 +60,30 @@ def test_team_329_is_kazakstan_not_usa(real_save):
     assert names.get(329) == 'Kazakstan'
     assert names.get(329) != 'USA'
     assert names.get(351) == 'USA'
+
+
+def test_alias_and_us_chl_names_resolve_to_one_team(real_save):
+    """Every club the prospect tool looks up by name resolves to exactly one
+    team, in the league the club plays (issue 19 follow-up: the UTF-8 names
+    let the accented clubs - Québec, Färjestads, Frölunda, Växjö, Ässät, Köln,
+    München, Södertälje - resolve through norm(); leagues measured on the RC1
+    copy). 'dusseldorf' is not an alias: NHL 27's DEL band has no Düsseldorf
+    club at all."""
+    import leagues
+    import prospects_apply as pa
+    d = DB(nhlsave.Roster(real_save).db)
+    placer = pa.Placer(sync.Sync(d), set(range(69, 268)))   # the tool's valid range
+    expected = {'quebec': 'qmjhl', 'frolunda': 'shl', 'farjestad': 'shl', 'linkoping': 'shl',
+                'timra': 'shl', 'vaxjo': 'shl', 'assat': 'liiga', 'koln': 'del', 'munchen': 'del',
+                'sodertalje': 'swedish_2nd', 'brynas': 'shl', 'lulea': 'shl', 'djurgarden': 'shl'}
+    assert set(expected) == set(pa.ALIAS), 'ALIAS drifted from the measured clubs'
+    us = {'everett': 'whl', 'portland': 'whl', 'seattle': 'whl', 'spokane': 'whl',
+          'tricity': 'whl', 'wenatchee': 'whl', 'erie': 'ohl', 'flint': 'ohl', 'saginaw': 'ohl'}
+    for want, lg in list(expected.items()) + list(us.items()):
+        hits = [t for t, g in placer.names.items() if pa._name_match(g, want)]
+        assert len(hits) == 1, f'{want!r} matches {hits}'
+        got = leagues.league_of(hits[0]).key
+        assert got == lg, f'{want!r} -> team {hits[0]} is in {got}, not {lg}'
+    # an accented external name and its ASCII spelling land on the same team
+    assert placer.by_club('Québec', 'QMJHL') == placer.by_club('Quebec', 'QMJHL')
+    assert placer.by_club('Köln', 'DEL') == placer.by_club('Koln', 'DEL')
