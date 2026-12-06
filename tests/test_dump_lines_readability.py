@@ -81,11 +81,12 @@ class TestHolderBucket(unittest.TestCase):
         self.assertEqual(dlr.holder_bucket(100), 'ohl')
         self.assertEqual(dlr.holder_bucket(280), 'classic')
         self.assertEqual(dlr.holder_bucket(320), 'national')
-        self.assertEqual(dlr.holder_bucket(382), 'chel')
-        self.assertEqual(dlr.holder_bucket(390), 'circuit')
+        self.assertEqual(dlr.holder_bucket(382), 'pwhl')   # issue 19: PWHL is a league now
+        self.assertEqual(dlr.holder_bucket(397), 'chel')
+        self.assertEqual(dlr.holder_bucket(650), 'circuit')
 
     def test_gaps_and_out_of_range_land_in_unknown(self):
-        for n in (33, 269, 379, 426, 500, 512, 577, 600, -3):
+        for n in (33, 269, 316, 426, 500, 512, 577, 600, -3):
             self.assertEqual(dlr.holder_bucket(n), 'unknown', n)
 
 

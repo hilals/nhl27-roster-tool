@@ -9,31 +9,32 @@ import sync
 from leagues import LEAGUES, NHL_ROSTER_RULES, RosterRules, TeamRef, health_issues, league_of, number_of, team0_of, teams_in
 
 # Per-league team counts = number of team numbers in each band, per docs/leagues.md
-# (issue 06 corrected ranges). Note the corrected bands cover more numbers than the
-# baseline's stated-range team counts: ohl 20 (18 with players + shells 97/98),
-# swedish_2nd 14 (10 with players + shells 159-162), national 74 (379 excluded:
-# "Mascots East" mislabel), circuit 40 (Circuit 1 = 386-405, Circuit 2 = 406-425).
+# (NHL 27 section, issue 19 re-measured from a read-only RC1 copy). top_prospects
+# and circuit_9 keep their keys with empty bands: NHL 27 has no Top Prospects
+# teams, and the old circuit_9 numbers (501/502) lost their kOtt names while the
+# named Circuit 9 teams moved into the circuit band (706-717).
 EXPECTED_TEAM_COUNTS = {
     "nhl": 32,
     "ahl": 32,
-    "echl": 28,
+    "echl": 30,
     "ohl": 20,
     "qmjhl": 18,
-    "whl": 22,
-    "top_prospects": 2,
+    "whl": 23,
+    "top_prospects": 0,
     "swedish_2nd": 14,
     "shl": 14,
-    "liiga": 15,
+    "liiga": 17,
     "del": 14,
     "czech": 14,
     "swiss_nl": 14,
-    "mixed_europe": 25,
-    "classic": 34,
-    "national": 74,
+    "mixed_europe": 19,
+    "classic": 37,
+    "national": 64,
+    "pwhl": 12,
     "chel": 4,
-    "circuit": 40,
-    "circuit_9": 2,
-    "unknown": 159,  # 33-36, 269-270, 379-381, 426-500, 503-577
+    "circuit": 121,
+    "circuit_9": 0,
+    "unknown": 498,  # 33-36, 160-161, 268-278, 316-317, 394-396, 401-600, 722-997
 }
 
 PLAYABLE_FALSE = {"chel", "circuit", "circuit_9", "unknown"}
@@ -63,52 +64,75 @@ def test_real_league_bands_do_not_leak_outwards():
 
 def test_neighbours_of_the_unknown_bands_are_classified():
     expected = {
-        32: "nhl", 37: "ahl", 268: "mixed_europe", 271: "classic",
-        378: "national", 382: "chel", 425: "circuit", 501: "circuit_9",
-        502: "circuit_9", 503: "unknown", 578: "unknown",
+        32: "nhl", 37: "ahl", 159: "whl", 162: "swedish_2nd", 248: "swiss_nl",
+        249: "mixed_europe", 267: "mixed_europe", 279: "classic", 315: "classic",
+        318: "national", 381: "national", 382: "pwhl", 393: "pwhl", 397: "chel",
+        400: "chel", 601: "circuit", 721: "circuit", 722: "unknown", 1023: "unknown",
     }
     for number, key in expected.items():
         assert league_of(number).key == key, f"number {number} -> {league_of(number).key}, wanted {key}"
 
 
-def test_every_number_1_to_577_returns_a_league():
-    # Acceptance: every number 1..577 is classified or explicitly "unknown" (never None).
-    for number in range(1, 578):
+def test_every_number_1_to_1023_returns_a_league():
+    # Acceptance: every number a 10-bit dXSB can hold is classified or explicitly
+    # "unknown" (never None).
+    for number in range(1, 1024):
         assert league_of(number) is not None
 
 
-def test_no_number_1_to_577_belongs_to_two_leagues():
-    for number in range(1, 578):
+def test_no_number_1_to_997_belongs_to_two_leagues():
+    for number in range(1, 998):
         owners = [league for league in LEAGUES.values() if league.has(number)]
         assert len(owners) == 1, f"number {number} in {[l.key for l in owners]}"
+    # 998-1023: representable in a 10-bit dXSB but no band claims them;
+    # league_of() still returns the UNKNOWN fallback (never None, never two).
+    for number in range(998, 1024):
+        assert not any(league.has(number) for league in LEAGUES.values())
+        assert league_of(number) is leagues.UNKNOWN
 
 
-def test_all_bands_exactly_cover_1_to_577():
+def test_all_bands_exactly_cover_1_to_997():
+    # The bands tile 1..997 (the highest team number the checked save carries);
+    # 998-1023 fall through league_of() to the UNKNOWN fallback.
     covered = set()
     for league in LEAGUES.values():
         for lo, hi in league.team_numbers:
             band = set(range(lo, hi + 1))
             assert not (covered & band), f"overlap with {league.key} at {sorted(covered & band)[:5]}"
             covered |= band
-    assert covered == set(range(1, 578))
+    assert covered == set(range(1, 998))
 
 
 def test_out_of_save_numbers_and_specials_go_to_unknown():
-    for number in (0, -1, -37, 578, 603, 1023, 1024):
+    for number in (0, -1, -37, 998, 1023, 1024):
         assert league_of(number) is leagues.UNKNOWN, f"number {number}"
     # the explicit special in-save numbers
-    for number in list(range(33, 37)) + [269, 270] + list(range(379, 382)) + [426, 427, 500]:
+    specials = (list(range(33, 37)) + list(range(160, 162)) + list(range(268, 279))
+                + list(range(316, 318)) + list(range(394, 397)) + [401, 500, 501, 502, 600, 722, 997])
+    for number in specials:
         assert league_of(number) is leagues.UNKNOWN, f"number {number}"
 
 
 def test_special_numbers_keep_their_real_leagues():
-    # 501/502 are circuit_9 teams inside the 466-506 shell block, not unknown.
-    assert league_of(501).key == "circuit_9"
-    assert league_of(502).key == "circuit_9"
-    # boundary pairs around the corrected ranges
-    assert league_of(97).key == "ohl" and league_of(96).key == "echl"
-    assert league_of(159).key == "swedish_2nd" and league_of(158).key == "top_prospects"
-    assert league_of(378).key == "national" and league_of(379).key == "unknown"
+    # 501/502 lost their kOtt names in NHL 27 and are 'unknown' now; the named
+    # Circuit 9 teams (706-717) sit inside the circuit band.
+    assert league_of(501).key == "unknown" and league_of(502).key == "unknown"
+    assert league_of(706).key == "circuit" and league_of(717).key == "circuit"
+    # boundary pairs around the NHL 27 ranges
+    assert league_of(98).key == "echl" and league_of(99).key == "ohl"
+    assert league_of(159).key == "whl" and league_of(160).key == "unknown"
+    assert league_of(161).key == "unknown" and league_of(162).key == "swedish_2nd"
+    assert league_of(381).key == "national" and league_of(382).key == "pwhl"
+    assert league_of(393).key == "pwhl" and league_of(394).key == "unknown"
+    assert league_of(396).key == "unknown" and league_of(397).key == "chel"
+    assert league_of(600).key == "unknown" and league_of(601).key == "circuit"
+    assert league_of(721).key == "circuit" and league_of(722).key == "unknown"
+
+
+def test_empty_band_leagues_list_no_teams():
+    # top_prospects and circuit_9 keep their keys with empty bands (issue 19).
+    assert teams_in("top_prospects") == []
+    assert teams_in("circuit_9") == []
 
 
 def test_team0_number_off_by_one():
@@ -134,7 +158,7 @@ def test_playable_flags_and_tiers():
 # registry entry keeps roster_rules = None: cross-held / unconfirmed blocks
 # (classic, national) and the unplayable / non-league buckets (issue #12).
 RULED_LEAGUES = {
-    "nhl", "ahl", "echl", "ohl", "qmjhl", "whl", "top_prospects",
+    "nhl", "ahl", "echl", "ohl", "qmjhl", "whl",
     "swedish_2nd", "shl", "liiga", "del", "czech", "swiss_nl", "mixed_europe",
 }
 
@@ -205,8 +229,8 @@ def test_teams_in_nhl_matches_tri_team0():
 def test_teams_in_without_names_uses_placeholders_and_no_tri_outside_nhl():
     refs = teams_in("ohl")
     assert all(r.tri is None for r in refs)
-    assert refs[0] == TeamRef(97, "Team 97", None)
-    assert refs[-1] == TeamRef(116, "Team 116", None)
+    assert refs[0] == TeamRef(99, "Team 99", None)
+    assert refs[-1] == TeamRef(118, "Team 118", None)
 
 
 def test_teams_in_with_caller_names():

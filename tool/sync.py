@@ -7,7 +7,7 @@ The base roster must have been saved by the game itself (Roster > Save Roster in
 import argparse, collections, json, os, shutil, sys, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nhlsave, nhlapi, newplayers, lines, ratings
-from rostermod import DB
+from rostermod import DB, team_names
 
 TRI_TEAM0 = {'ANA':0,'WPG':1,'BOS':2,'BUF':3,'CGY':4,'CAR':5,'CHI':6,'COL':7,'CBJ':8,'DAL':9,'DET':10,'EDM':11,
              'FLA':12,'LAK':13,'MIN':14,'MTL':15,'NSH':16,'NJD':17,'NYI':18,'NYR':19,'OTT':20,'PHI':21,'UTA':22,
@@ -32,17 +32,13 @@ class Sync:
         for i in range(db.P.n): self.byname[(norm(fixm(db.last(i))), norm(fixm(db.first(i))))].append(i)
         self.bylast = collections.defaultdict(list)
         for (l, f), lst in self.byname.items(): self.bylast[l].append((f, lst))
-        self.tname = {}
-        import re
-        K = db.tabs['kOtt']
-        for t in range(K.n):
-            b = bytes(db.db[K.rec0 + t * K.rs:K.rec0 + (t + 1) * K.rs])
-            m = re.findall(rb'[ -~]{3,}', b)
-            self.tname[t] = (m[0].decode('latin1') + (' ' + m[2].decode('latin1') if False else '')) if m else str(t)
+        # names by the buDa field, never by record position (issue #19); keyed by team0,
+        # the way team_label() and the apply scripts read it
+        self.tname = {n - 1: nm for n, nm in team_names(self.d).items()}
 
     # ---- eGlu helpers
     def team_label(self, t):
-        return TEAM_NAME.get(t) or f"{self.tname.get(t, t)} (minors/other)" if t >= 0 else 'free agent'
+        return TEAM_NAME.get(t) or f"{self.tname.get(t) or 'Team %d' % (t + 1)} (minors/other)" if t >= 0 else 'free agent'
     def eg(self, r, tag): return self.d.get(self.d.E, self.d.ef, r, tag)
     def ep(self, r, tag, v): self.d.put(self.d.E, self.d.ef, r, tag, v)
     def block(self, team0):

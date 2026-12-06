@@ -1,8 +1,43 @@
 """Helpers to edit a decoded NHL 27 DB (bytearray) - players, jerseys, team moves."""
+import re
 import struct
 from edb import load_by_tag, intfields
 
+#: the first run of these bytes in a kOtt record is the team name: ASCII text plus
+#: the UTF-8 high bytes (the names are UTF-8 - 'Québec' - issue 19 follow-up)
+_NAME_RUN = re.compile(rb'[\x20-\x7e\x80-\xff]+')
+
 FIRST_NAME, LAST_NAME = 'HdeP', 'QbMR'   # ubPc string fields (type 0)
+
+def team_names(db):
+    """{team number: name} read from kOtt by the buDa field, never by record position
+    (issue #19): in NHL 27 the record order and buDa disagree past about team 240 -
+    position named team 329 "USA" while its buDa says Kazakstan. Team number = buDa + 1.
+    Records with buDa = 0 are skipped except record 0, which is Anaheim (team 1); the
+    other 50 are unnamed empty shells.
+
+    The name is the first run of printable bytes of the record - ASCII 0x20-0x7E plus
+    the UTF-8 high bytes 0x80-0xFF - decoded as UTF-8 with errors='replace' (issue 19
+    follow-up: the kOtt names are UTF-8, 'Qu\\xc3\\xa9bec', and the old ASCII-only run
+    chopped accented clubs into fragments - 'bec', 'lunda', 'nchen'). A leading invalid
+    byte (the two $-prefixed mode shells carry junk before the name) decodes to
+    replacement characters, which are trimmed; a record with nothing printable is absent
+    from the map and callers show "Team N"."""
+    K = db.tabs['kOtt']
+    kf = {f[0]: f for f in K.fields}
+    out = {}
+    for k in range(K.n):
+        num = db.get(K, kf, k, 'buDa') + 1
+        if num == 1 and k != 0:
+            continue                        # buDa = 0 shells; only record 0 is Anaheim
+        b = bytes(db.db[K.rec0 + k * K.rs:K.rec0 + (k + 1) * K.rs])
+        m = _NAME_RUN.search(b)
+        if m:
+            name = m.group(0).decode('utf-8', 'replace').lstrip('\ufffd')
+            if name:
+                out.setdefault(num, name)
+    return out
+
 
 def name_layout(pf):
     """(first byte, last byte, length) of the name strings in a ubPc record, from the

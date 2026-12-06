@@ -26,15 +26,20 @@ class TestPrintableRuns(unittest.TestCase):
 
 class TestClassify(unittest.TestCase):
     def test_baseline_boundaries(self):
+        # NHL 27 bands (issue 19): the old "misc" entries are real leagues now
         self.assertEqual(dl.classify(1), "NHL")
         self.assertEqual(dl.classify(32), "NHL")
         self.assertEqual(dl.classify(37), "AHL")
         self.assertEqual(dl.classify(68), "AHL")
         self.assertEqual(dl.classify(69), "ECHL")
-        self.assertEqual(dl.classify(382), "misc 382")
-        self.assertEqual(dl.classify(383), None)  # gap between misc entries
-        self.assertEqual(dl.classify(603), "misc 603+")
-        self.assertEqual(dl.classify(604), "misc 603+")
+        self.assertEqual(dl.classify(98), "ECHL")
+        self.assertEqual(dl.classify(99), "OHL")
+        self.assertEqual(dl.classify(382), "PWHL")
+        self.assertEqual(dl.classify(393), "PWHL")
+        self.assertEqual(dl.classify(397), "CHEL")
+        self.assertEqual(dl.classify(601), "Circuit")
+        self.assertEqual(dl.classify(721), "Circuit")
+        self.assertEqual(dl.classify(722), None)   # above the circuits: unknown
 
     def test_known_gap_between_nhl_and_ahl(self):
         self.assertIsNone(dl.classify(33))
@@ -43,6 +48,14 @@ class TestClassify(unittest.TestCase):
     def test_custom_ranges(self):
         self.assertEqual(dl.classify(7, ranges=[("x", 5, 9)]), "x")
         self.assertIsNone(dl.classify(4, ranges=[("x", 5, 9)]))
+
+    def test_bands_mirror_the_leagues_registry(self):
+        # issue 19: the script's ranges and the registry must not drift apart
+        import leagues
+        ranges = [(lo, hi) for _name, lo, hi in dl.BASELINE_RANGES]
+        reg = [band for key, lg in leagues.LEAGUES.items() if key != 'unknown'
+               for band in lg.team_numbers]
+        self.assertEqual(sorted(ranges), sorted(reg))
 
 
 class TestSummarize(unittest.TestCase):
@@ -57,27 +70,41 @@ class TestSummarize(unittest.TestCase):
 
 
 class TestPickSampleTeams(unittest.TestCase):
+    @staticmethod
+    def _entry(index, tnum):
+        return {'index': index, 'dXSB': tnum}
+
     def test_one_per_band_closest_to_middle(self):
         ranges = [("A", 1, 10), ("B", 11, 14)]
-        picked = dl.pick_sample_teams(range(14), ranges=ranges)
-        # band A: dXSB 1-10 -> indexes 0-9, mid 4.5 -> tie 4/5, smaller wins
-        # band B: dXSB 11-14 -> indexes 10-13, mid 11.5 -> tie 11/12, smaller wins
-        self.assertEqual(picked, [4, 11])
+        teams = [self._entry(i, i + 1) for i in range(14)]
+        picked = dl.pick_sample_teams(teams, ranges=ranges)
+        # band A: numbers 1-10, mid 5.5 -> tie 5/6, smaller index wins
+        # band B: numbers 11-14, mid 12.5 -> tie 12/13, smaller index wins
+        self.assertEqual([t['index'] for t in picked], [4, 11])
 
     def test_bands_without_teams_are_skipped(self):
         ranges = [("A", 1, 5), ("B", 6, 10)]
-        self.assertEqual(dl.pick_sample_teams([0, 1, 2], ranges=ranges), [2])
+        teams = [self._entry(0, 1), self._entry(1, 2), self._entry(2, 3)]
+        self.assertEqual([t['index'] for t in dl.pick_sample_teams(teams, ranges=ranges)], [2])
 
     def test_single_team_band(self):
-        self.assertEqual(dl.pick_sample_teams([42], ranges=[("A", 43, 47)]), [42])
+        self.assertEqual(dl.pick_sample_teams([self._entry(42, 43)],
+                                              ranges=[("A", 43, 47)])[0]['index'], 42)
+
+    def test_shell_records_are_never_picked(self):
+        # issue 19: buDa = 0 shells carry no team number (dXSB None)
+        teams = [self._entry(0, None), self._entry(1, 1), self._entry(2, 999)]
+        self.assertEqual([t['index'] for t in dl.pick_sample_teams(teams,
+                          ranges=[("A", 1, 32)])], [1])
 
     def test_default_ranges_deterministic(self):
-        a = dl.pick_sample_teams(range(700))
-        b = dl.pick_sample_teams(range(700))
+        teams = [self._entry(i, i + 1) for i in range(700)]
+        a = dl.pick_sample_teams(teams)
+        b = dl.pick_sample_teams(teams)
         self.assertEqual(a, b)
         self.assertLessEqual(len(a), len(dl.BASELINE_RANGES))
         for t in a:
-            self.assertIsNotNone(dl.classify(t + 1))  # every pick sits inside a baseline band
+            self.assertIsNotNone(dl.classify(t['dXSB']))  # every pick sits inside a band
 
 
 if __name__ == "__main__":

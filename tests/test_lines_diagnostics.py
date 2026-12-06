@@ -252,7 +252,7 @@ def test_check_and_repair_routes(srv):
         code, b = req(srv, path)
         assert code == 400 and 'unknown league' in b['error'], (path, b)
     # the repair route: read-only leagues 400 before anything is read or written
-    for team, frag in ((33, 'no league'), (271, "shared with other teams' players"), (382, 'game cannot use')):
+    for team, frag in ((33, 'no league'), (285, "shared with other teams' players"), (397, 'game cannot use')):
         code, b = req(srv, '/api/lines/repair', {'team': team})
         assert code == 400 and frag in b['error'], (team, b)
     # a clean team: the preview says there is nothing to fix; the apply 400s

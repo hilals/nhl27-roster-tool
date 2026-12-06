@@ -190,11 +190,21 @@ def _row_blocks(m, i):
 def _intl_block(t0):
     """True when team0 is a national / All-Star / tournament team rather than a
     pro-league club: the game's international players (1,905 of them) hold a
-    roster row on their national team (teams 305-378), All-Star division team
-    (teams 33-36) or tournament / alumni team (team 600+) at the same time as
+    roster row on their national team (NHL 27: teams 318-381), All-Star division
+    team (teams 33-36) or tournament / alumni team (600+) at the same time as
     the row on their club team. Those rows are normal, not a roster problem,
-    so the move guard ignores them (fix-transfers-multi-team-rows)."""
-    return 32 <= t0 <= 35 or t0 >= 304
+    so the move guard ignores them (fix-transfers-multi-team-rows).
+
+    Issue 19: the national start comes from the registry, not a hard-coded
+    number. Teams 305-317 (classic legends / All-Time and the two gaps between
+    it and the national band) stay covered too: measured on the RC1 copy, a
+    player holds a roster row on team 307 whose club is in the Liiga (record
+    12769, "Lycksell") - that record sits past ubPc's rec_cnt, one of the
+    leftover records with broken names, but the row is in the save, so
+    narrowing the guard to the national band alone would flag that
+    normal-looking row as a move problem. 305-317 stay covered anyway."""
+    national_start = leagues.LEAGUES['national'].team_numbers[0][0]   # 318 in NHL 27
+    return 32 <= t0 <= 35 or 304 <= t0 <= 316 or t0 + 1 >= national_start
 
 def _candidates_on(m, target, g, mover, keep=()):
     """Same-group players with a roster row on team `target` (1-based number),

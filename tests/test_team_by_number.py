@@ -33,7 +33,7 @@ class FakeDB:
     """Minimal stand-in for rostermod.DB: players are (dXSB, row indices) pairs."""
 
     def __init__(self, players, rows):
-        self.P = type('P', (), {'n': len(players)})()
+        self.P = type('P', (), {'n': len(players), 'rec_cnt': len(players)})()
         self.players = players
         self.E = FakeRows(rows)
         self.ef = {f[0]: (f[1], f[2]) for f in self.E.fields}
@@ -43,9 +43,14 @@ class FakeDB:
             return self.E.rows[r].get(col, 0)
         raise AssertionError('unexpected table in d.get')
 
+    def maps(self):                       # same shape as rostermod.DB.maps: (w2k, k2rows)
+        return {}, {}                     # the shared-row leagues (issue 19 follow-up) resolve nothing here
+
     def player_get(self, i, tag):
         if tag == 'dXSB':
             return self.players[i][0]
+        if tag == 'wBIz':
+            return 0
         raise AssertionError('unexpected player column %r' % tag)
 
     def roster_row(self, i, team0=None):     # same signature as rostermod.DB.roster_row
@@ -153,11 +158,11 @@ def test_players_but_no_rows_and_empty_team():
 def test_unknown_bucket_rejected():
     m = make_model([], [])
     stub_summary(m, {})
-    for n in (0, -3, 34, 269, 379, 426, 500, 503, 577, 10000):
+    for n in (0, -3, 34, 269, 316, 426, 500, 501, 503, 577, 750, 10000):
         with pytest.raises(ValueError, match='belongs to no league'):
             m.team_by_number(n)
     # band edges of real leagues must NOT be rejected (empty fakes just give empty pages)
-    for n in (1, 32, 37, 68, 501, 382):
+    for n in (1, 32, 37, 68, 382, 601):
         g = m.team_by_number(n)
         assert g['players'] == [] and g['league'] != 'unknown'
 

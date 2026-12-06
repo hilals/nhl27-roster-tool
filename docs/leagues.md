@@ -4,6 +4,10 @@ Plan item 06, GitHub issue #6. Measured 2026-11-05 from **read-only copies of te
 (`scripts/dump_leagues.py`, which refuses RosterCustom4 and never calls `save()`).
 Team names and aggregate counts only — no player names or ratings (DATA_POLICY.md).
 
+**Previous-game bands.** Everything below this note was measured on the previous game's saves. NHL 27
+shifted the team numbers after the ECHL: the NHL 27 bands are in the "NHL 27 (issue 19)" section at
+the bottom, and `tool/leagues.py` carries the NHL 27 table.
+
 **RC5 vs RC6:** the league/team structure is **identical** in both slots — same 577 `kOtt` records,
 same names, same roster-row counts, same player/owner counts per team (a full diff of both dumps
 found zero differences). The only difference: the order of the 52-table directory in the DB file
@@ -18,10 +22,11 @@ differs between the two saves; per-tag content is identical. RC5 is used as the 
   (0 = free agent); it can only represent teams 1–63, so the owner column is meaningless above that.
   Used the same way in `rostermod.swap_players` / `sync.apply` (owner = parent NHL club).
 - Names: first printable (latin1, ≥3 char) run in the `kOtt` record — the same extraction as
-  `sync.Sync.__init__`. **Limitation:** the regex splits on every non-ASCII byte, so names with
+  `sync.Sync.__init__` used at the time. **Limitation:** the regex splits on every non-ASCII byte, so names with
   accented characters come out as fragments (e.g. dXSB 167 stores "Södertälje SK" and the first run
   is `dert`; the full record dump in the script output shows all fragments: `dert`, `lje`, `SSK`).
   Affected mostly in the Swedish/SHL/DEL/Czech bands. See "Full kOtt record dumps" in the script output.
+  (The NHL 27 tool no longer does this - it decodes the full UTF-8 name; see the NHL 27 section.)
 
 Save totals: 13,300 players (`ubPc`), 19,030 roster rows (`eGlu`), 577 team records (`kOtt`),
 4,881 free agents (`dXSB = 0`).
@@ -195,3 +200,66 @@ counts as empty for the listing). On the base saves this only affects `swedish_2
 159/160, whose rows are cross-held with zero own players: their page shows 0/0 dressed and
 reports it against the rules, exactly the way the NHL page treats an empty team. Shells (rows
 but no players, e.g. OHL 97/98) likewise report the 0/0 issue set.
+
+## NHL 27 (issue 19, measured 2026-12-06)
+
+NHL 27 added teams, so every band after the AHL shifted. Measured on a **read-only copy
+of test slot RC1** (`RosterCustom1`; the original under `_SaveData` was never opened or written).
+Team names and aggregate player counts only — no player data (DATA_POLICY.md). Counts differ from
+the EA base roster where RC1 holds user edits (e.g. Liiga's Kalpa shows 115 players).
+
+### Team numbers come from the `buDa` field, not the record position
+
+- `kOtt` has **587 records** (480 B each). Field **`buDa`** plus 1 is the team number; field
+  **`vfEq`** holds the same value as `buDa` in **all 587 records** (checked, 0 mismatches).
+- **51 records have `buDa = 0`:** record 0, which is **Anaheim (team 1)**, and records 537–586 —
+  50 unnamed empty shells. A name lookup skips the shells and keeps record 0.
+- **Position is wrong past about team 240.** The old positional lookup (`record N-1`) named team
+  329 "USA" while its `buDa` says **Kazakstan** — the reported bug. NHL, AHL and ECHL names happen
+  to be the same either way; the divergence starts further down the table.
+- Spot checks (`buDa+1` name vs the players sitting on the team, sampled on the copy): 311 Quebec,
+  329 Kazakstan, 342 Denmark, 351 USA, 356 Great Britain, 368 Canada, 373 Hungary — all as
+  reported, and the sampled player names on 329 / 342 / 373 / 197 / 97 match those countries and
+  leagues (the sample is not recorded here; only names and counts are committed).
+- **33 team numbers hold players (102 in total) but have no `kOtt` record**: 432–444, 478, 501,
+  502, 548, 560, 562, 564, 566, 567, 569–571, 592, 816, 819, 820, 823, 825, 826, 829, 946, 951,
+  954, 987. They show as "Team N". 501/502 (22 players each) are the previous game's "Circuit 9"
+  teams; in NHL 27 they carry no name at all.
+- Name extraction (issue 19 follow-up): the first run of printable bytes of the record (ASCII plus
+  the UTF-8 high bytes 0x80-0xFF), decoded as UTF-8 - accented clubs come out whole (`Québec`,
+  `Södertälje`, `Färjestads`, `Frölunda`, `Linköping`, `Köln`, `Ässät`, `München`). The two
+  $-prefixed mode shells (883, 900) carry invalid bytes before the name; those decode to
+  replacement characters, which are trimmed, so they read as `$PACIFIC` / `$BURNABY`.
+
+### NHL 27 league bands (measured, all confirmed against names and player counts)
+
+| League | Team numbers | Teams | Notes |
+|---|---|---|---|
+| NHL | 1–32 | 32 | all names match NHL clubs (Anaheim … Seattle) |
+| (divisions) | 33–36 | 4 | Atlantic / Central / Metropolitan / Pacific, 0 players → unknown |
+| AHL | 37–68 | 32 | Abbotsford … Coachella Valley |
+| ECHL | **69–98** | 30 | Adirondack … Worcester, plus **97 Tahoe, 98 Greensboro** (the old table ended ECHL at 96) |
+| OHL | **99–118** | 20 | Barrie … Windsor (the old table had OHL at 97–116; 97/98 are ECHL) |
+| QMJHL | **119–136** | 18 | Newfoundland … Victoriaville |
+| WHL | **137–159** | 23 | Brandon … Penticton (157/158 are WHL Victoria/Wenatchee — **no Top Prospects teams exist in NHL 27**) |
+| (gap) | 160–161 | 0 | no `kOtt` records, no players → unknown |
+| Swedish 2nd tier | **162–175** | 14 | Nybro … Vimmerby |
+| SHL | **176–189** | 14 | VXJ (Växjö) … Timrå |
+| Liiga | **190–206** | 17 | Jokerit … Espoo |
+| DEL | **207–220** | 14 | Augsburger … Wolfsburg |
+| Czech | **221–234** | 14 | Brno … Vítkovice |
+| Swiss NL | **235–248** | 14 | Kloten … Zug |
+| Mixed European | **249–267** | 19 | Milan, Bolzano, Black Wings … Tychy (Austrian/Italian/Hungarian/Slovak/Danish/French/Norwegian/Polish clubs) |
+| (gap) | 268–278 | 6 | 268 Davos, 269 Frölunda, 270 Mannheim, 272 Ilves, 273 SCL are empty shells; 274–278 have nothing; **271 "US College Selects" holds 20 players but stays unknown** (decided) → unknown |
+| Classic / legends | **279–311** | 33 | current NHL club names + Hartford + Minnesota (2nd entry) + Quebec |
+| All-Time | **312–315** | 4 | All-Time East / West / All-Star / Grit (nearly empty: 0–2 players each) — kept inside the classic league, **not** national teams |
+| (gap) | 316–317 | 0 | no records → unknown |
+| National teams | **318–381** | 64 | four stacked tournament blocks of country names (Austria … France); **no All-Time and no PWHL city inside this band** |
+| **PWHL** | **382–393** | 12 | Minnesota, Montreal, New York, Ottawa, Toronto, Vancouver, Seattle, Boston, Detroit, Las Vegas, Hamilton, San Jose (city names only) — new league, info-only |
+| (mascots) | 394–396 | 3 | Mascots East / West, Fridge Raiders → unknown |
+| CHEL | **397–400** | 4 | CHEL1–4, 0 players (shells) |
+| (gap) | 401–600 | 0 records | no `kOtt` records; the 22 no-record numbers listed above hold the only players here → "Team N", unknown |
+| Circuits | **601+** | 157 | Circuit 1 Team 1–20 (601–620), Circuit 2 from 621 (numbering scrambled as before), up to 997; not playable |
+
+The full measured list (every number with a `kOtt` record or players, name + count) was produced
+from the RC1 copy with the same extraction the tool uses; the bands above are what it confirmed.
