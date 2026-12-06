@@ -37,13 +37,20 @@ def league_list():
     unplayable / empty leagues) and line_editable (issue #10: whether the
     lines editor can open for this league's teams - the leagues that carry
     roster_rules in the registry). The "unknown" bucket is left out on
-    purpose.
+    purpose, and so is any league whose band is empty (issue 19: NHL 27 has
+    no Top Prospects teams and the old circuit_9 numbers lost their names;
+    the keys stay in the registry for callers that reference them by name,
+    but the Teams-tab list and the Players-tab league filter hide them -
+    there is nothing to browse).
     """
     out = []
     for key in KNOWN_KEYS:
         lg = LEAGUES[key]
+        count = sum(hi - lo + 1 for lo, hi in lg.team_numbers)
+        if not count:
+            continue                        # empty band: nothing to browse (issue 19)
         out.append({'key': key, 'name': lg.name, 'tier': lg.tier, 'playable': lg.playable,
-                    'team_count': sum(hi - lo + 1 for lo, hi in lg.team_numbers),
+                    'team_count': count,
                     'notes': lg.notes,
                     'line_editable': lg.roster_rules is not None})
     return out

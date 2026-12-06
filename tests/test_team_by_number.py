@@ -153,11 +153,11 @@ def test_players_but_no_rows_and_empty_team():
 def test_unknown_bucket_rejected():
     m = make_model([], [])
     stub_summary(m, {})
-    for n in (0, -3, 34, 269, 379, 426, 500, 503, 577, 10000):
+    for n in (0, -3, 34, 269, 316, 426, 500, 501, 503, 577, 750, 10000):
         with pytest.raises(ValueError, match='belongs to no league'):
             m.team_by_number(n)
     # band edges of real leagues must NOT be rejected (empty fakes just give empty pages)
-    for n in (1, 32, 37, 68, 501, 382):
+    for n in (1, 32, 37, 68, 382, 601):
         g = m.team_by_number(n)
         assert g['players'] == [] and g['league'] != 'unknown'
 

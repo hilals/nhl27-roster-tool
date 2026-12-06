@@ -46,14 +46,14 @@ PLAYERS = [
     P(70, 5, 'Ha', 'How', 3, 0, 2005, 'S', ovr=68, role=3, pot=1),                    # 7 ECHL prospect (owner + young)
     P(0, 5, 'Ivan', 'Ito', 1, 1, 1993, 'S', ovr=65, role=4, pot=5),                   # 8 free agent
     P(0, 0, 'Jo', 'Jee', 6, 0, 2000, 'G', ovr=55, role=5, pot=5),                     # 9 free-agent goalie
-    P(379, 0, 'Ka', 'Kay', 2, 1, 1998, 'S', ovr=62, role=3, pot=2),                   # 10 unknown-bucket team
+    P(500, 0, 'Ka', 'Kay', 2, 1, 1998, 'S', ovr=62, role=3, pot=2),                   # 10 unknown-bucket team
     P(32, 32, 'Lo', 'Low', 1, 1, 1995, kind=None),                                    # 11 NHL player with no rating row
     P(1, 1, 'Mi', 'Max', 4, 0, 1990, 'S', ovr=50, role=5, pot=5),                     # 12 oldest, lowest ovr
     P(37, 5, 'Ni', 'Nor', 6, 1, 2002, 'G', ovr=78, role=2, pot=2, xf=[(29, 1)]),      # 13 AHL goalie, 29 at Specialist
     P(0, 0, 'Ne', 'Wly', 1, 1, 2006, 'S', ovr=60, role=3, pot=2),                     # 14 stands in for a created FA (id >= 56000 in a real save)
     P(0, 0, '', '', 0, 1, 1950, kind=None),                                           # 15 zero-padded record (empty names)
 ]
-CLUBS = {37: 'Alpha', 40: 'Beta', 69: 'Gamma', 70: 'Delta', 379: 'Mystery'}
+CLUBS = {37: 'Alpha', 40: 'Beta', 69: 'Gamma', 70: 'Delta', 500: 'Mystery'}
 
 
 class FakeDB:

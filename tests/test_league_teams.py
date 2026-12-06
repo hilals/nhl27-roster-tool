@@ -69,23 +69,30 @@ def stub_summary(m, pos_of):
 
 def test_league_list_payload_comes_from_registry():
     payload = leagueteams.league_list()
-    assert [e['key'] for e in payload] == [k for k in LEAGUES if k != 'unknown']
+    # issue 19: the "unknown" bucket and the empty-band leagues (NHL 27 has no
+    # Top Prospects teams and circuit_9 lost its numbers) are not browsable,
+    # so the Teams-tab list and the Players-tab league filter hide them
+    assert [e['key'] for e in payload] == [k for k, lg in LEAGUES.items()
+                                           if k != 'unknown' and lg.team_numbers]
+    assert 'top_prospects' not in [e['key'] for e in payload]
+    assert 'circuit_9' not in [e['key'] for e in payload]
     assert 'unknown' not in [e['key'] for e in payload]  # the classification bucket is not a league
     assert payload == leagueteams.league_list()          # deterministic
     for e in payload:
         assert set(e) == {'key', 'name', 'tier', 'playable', 'team_count', 'notes', 'line_editable'}
     by = {e['key']: e for e in payload}
     assert by['nhl']['team_count'] == 32 and by['nhl']['tier'] == 1
-    assert by['ahl']['team_count'] == 32 and by['echl']['team_count'] == 28 and by['echl']['tier'] == 3
-    assert by['ohl']['team_count'] == 20 and by['ohl']['tier'] is None   # 97-116 incl. 2 shells
-    assert by['qmjhl']['team_count'] == 18 and by['whl']['team_count'] == 22
-    assert by['shl']['team_count'] == 14 and by['liiga']['team_count'] == 15
+    assert by['ahl']['team_count'] == 32 and by['echl']['team_count'] == 30 and by['echl']['tier'] == 3
+    assert by['ohl']['team_count'] == 20 and by['ohl']['tier'] is None   # 99-118
+    assert by['qmjhl']['team_count'] == 18 and by['whl']['team_count'] == 23
+    assert by['shl']['team_count'] == 14 and by['liiga']['team_count'] == 17
     assert by['del']['team_count'] == 14 and by['czech']['team_count'] == 14 and by['swiss_nl']['team_count'] == 14
-    assert by['circuit']['team_count'] == 40 and by['circuit_9']['team_count'] == 2
-    for key in ('chel', 'circuit', 'circuit_9'):
+    assert by['pwhl']['team_count'] == 12 and by['pwhl']['line_editable'] is False  # issue 19: new info-only league
+    assert by['circuit']['team_count'] == 121
+    for key in ('chel', 'circuit'):
         assert by[key]['playable'] is False
     for key, e in by.items():
-        if key not in ('chel', 'circuit', 'circuit_9'):
+        if key not in ('chel', 'circuit'):
             assert e['playable'] is True
     # issue #10: line_editable = the registry leagues that carry roster_rules
     for key, e in by.items():
@@ -169,16 +176,16 @@ def test_rule_less_league_stays_info_only():
     # only and never report a problem - even for a team that would produce
     # issues in the AHL fake above (no dressed goalie, an empty row, a player
     # without a row).
-    m = make_model([(271, [0]), (271, [])],
-                   [{'dXSB': 270, 'toWX': 1, 'ob66': 1},
-                    {'dXSB': 270, 'toWX': 1}],
-                   names={271: 'Legends'})
+    m = make_model([(285, [0]), (285, [])],
+                   [{'dXSB': 284, 'toWX': 1, 'ob66': 1},
+                    {'dXSB': 284, 'toWX': 1}],
+                   names={285: 'Legends'})
     stub_summary(m, {0: 'C', 1: 'C'})
     out = m.teams(league='classic')
-    assert [e['number'] for e in out] == list(range(271, 305))
+    assert [e['number'] for e in out] == list(range(279, 316))
     assert all(e['info_only'] for e in out)
     assert all(e['issues'] == [] for e in out)
-    e = out[0]
+    e = next(e for e in out if e['number'] == 285)   # the fixture's team
     assert (e['players'], e['roster_rows'], e['roster'], e['dressed']) == (2, 2, 1, 1)
 
 
