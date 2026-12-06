@@ -234,6 +234,27 @@ def test_club_league_page_payload_unchanged():
     assert page['info_only'] and page['line_editable']
 
 
+def test_wbiz_zero_rows_count_as_empty():
+    """Issue 19 follow-up: wBIz 0 is the "no game id" bucket (thousands of
+    players share it), so a row whose key resolves to wBIz 0 cannot name one
+    player: it counts as empty - no entry on the page, still counted in
+    roster_rows, and not counted in the dressed counts even with the dressed
+    bit set (the list's dressed column keeps counting the bit, exactly as it
+    does for a dressed row without players in the club leagues)."""
+    m = make_model([(1, [0]), (0, [])],
+                   [{'dXSB': 319, 'toWX': 1, 'XSWT': 100, 'ob66': 1},   # a real player, dressed
+                    {'dXSB': 319, 'toWX': 1, 'XSWT': 200, 'ob66': 1}],   # bucket row, dressed bit set
+                   names={320: 'Canada'},
+                   w2k={10: [100], 0: [200]},                            # wBIz 0 owns key 200
+                   wbiz=[10, 0])                                          # player 1 sits in the wBIz 0 bucket
+    stub_summary(m, {0: 'C', 1: 'C'})
+    page = leagueteams.roster_for(m, 320)
+    assert [p['id'] for p in page['players']] == [0]
+    assert (page['dressed_skaters'], page['dressed_goalies']) == (1, 0)   # the dressed bucket row is not counted
+    lst = {e['number']: e for e in leagueteams.league_teams(m, 'national')}
+    assert (lst[320]['players'], lst[320]['roster_rows'], lst[320]['dressed']) == (1, 2, 2)
+
+
 def test_rule_less_league_stays_info_only():
     # issue #12: classic has no measured rules, so the listing must stay info
     # only and never report a problem - even for a team that would produce

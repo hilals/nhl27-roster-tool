@@ -90,10 +90,12 @@ def _shared_roster(model, lg, number, t0, rules, on, slots):
     free agent). A row held by more than one player record marks every entry
     on it shared_row (the page shows "(same roster row as ...)"), and the
     dressed counts are per row, not per entry, so a team never shows more
-    dressed players than it has rows. Read-only: info_only, line_editable
-    follows the registry (False for these leagues), from_rows marks the page
-    for the UI (club in brackets), and the notes say where the roster comes
-    from."""
+    dressed players than it has rows. A row whose key resolves to wBIz 0 (the
+    no-game-id bucket) counts as empty, exactly like a row with no player: no
+    entry, and no dressed count even with the dressed bit set. Read-only:
+    info_only, line_editable follows the registry (False for these leagues),
+    from_rows marks the page for the UI (club in brackets), and the notes say
+    where the roster comes from."""
     d = model.d
     E, ef = d.E, d.ef
     k2w, w2p = _row_players(d)
@@ -101,7 +103,13 @@ def _shared_roster(model, lg, number, t0, rules, on, slots):
     for r in range(E.n):
         if d.get(E, ef, r, 'dXSB') != t0 or d.get(E, ef, r, 'toWX') <= 0:
             continue
-        for i in w2p.get(k2w.get(d.get(E, ef, r, 'XSWT')), ()):
+        w = k2w.get(d.get(E, ef, r, 'XSWT'))
+        if w == 0:
+            continue        # wBIz 0 is the "no game id" bucket (4109 players on the RC1 copy:
+                            # free agents and the Liiga-club players 195-197): the row cannot
+                            # name one of them, so it counts as empty - no entry, no dressed
+                            # count, even with the dressed bit set (issue 19 follow-up)
+        for i in w2p.get(w, ()):
             s = model.summary(i)
             s['row'] = r
             s['dressed'] = bool(d.get(E, ef, r, on))
@@ -237,7 +245,8 @@ def league_teams(model, league_key, rules=None):
             out.append({'team': str(number), 'number': number,
                         'name': model.club_name(number),
                         'players': len({i for r in team_rows.get(t0, ())
-                                        for i in w2p.get(k2w.get(d.get(E, ef, r, 'XSWT')), ())}) if shared
+                                        for w in [k2w.get(d.get(E, ef, r, 'XSWT'))]
+                                        if w for i in w2p.get(w, ())}) if shared
                                    else players_by.get(number, 0),
                         'roster_rows': rows_by.get(t0, 0),
                         'roster': roster_by.get(number, 0),

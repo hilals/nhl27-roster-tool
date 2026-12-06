@@ -118,6 +118,25 @@ def test_national_pages_list_the_rows_players(real_save):
     assert lst[320]['players'] > 0 and lst[338]['players'] > 0   # neither is counted empty
 
 
+def test_classic_bucket_rows_count_as_empty(real_save):
+    """The two rows that resolve to the wBIz 0 no-game-id bucket (issue 19
+    follow-up, measured on the RC1 copy): classic 291 row 7113 and 307 row
+    7702, both with the dressed bit set. They count as empty - no entry on
+    the page, no dressed count - while still counting as roster rows, and the
+    list's dressed column keeps counting their bit like any dressed row
+    without players. 307's other oddity, row 7703, resolves to no player at
+    all and was already empty."""
+    import leagueteams
+    m = _model(real_save)
+    lst = {e['number']: e for e in leagueteams.league_teams(m, 'classic')}
+    assert (lst[291]['roster_rows'], lst[291]['players'], lst[291]['dressed']) == (36, 35, 20)
+    assert (lst[307]['roster_rows'], lst[307]['players'], lst[307]['dressed']) == (34, 32, 20)
+    for n in (291, 307):
+        page = leagueteams.roster_for(m, n)
+        assert len(page['players']) == lst[n]['players']
+        assert page['dressed_skaters'] + page['dressed_goalies'] == 19   # the dressed bucket row is not counted
+
+
 def test_club_league_pages_keep_the_own_player_payload(real_save):
     """Every club-league page keeps the own-player payload (issue 19 follow-up):
     no notes / club / shared_row additions, every listed player's own dXSB is
