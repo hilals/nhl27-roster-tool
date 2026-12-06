@@ -1,10 +1,14 @@
-"""Read-only league dump: which dXSB team numbers belong to which league.
+"""Read-only league dump: which team numbers belong to which league.
 
 Usage: python scripts/dump_leagues.py <path to a TEST slot folder, e.g. ...\\RosterCustom5> [--json out.json]
 
-Safety: refuses the Main slot (RosterCustom4); copies the slot to a temp folder
+Safety: refuses the Main slot (RosterCustom0); copies the slot to a temp folder
 and only reads the copy; never calls save(). Output is team names + aggregate
 counts only (no player names, no ratings), so it is safe to paste into docs.
+
+Team numbers come from the kOtt buDa field (number = buDa + 1), never the
+record position - in NHL 27 the position and buDa disagree past about team 240
+(issue 19). Records with buDa = 0 are shells (record 0 is Anaheim, team 1).
 
 Import hygiene: the top level imports stdlib only; nhlsave/rostermod are
 imported inside functions, so importing this module (e.g. from tests) never
@@ -15,29 +19,30 @@ import collections, json, os, re, shutil, sys, tempfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, 'tool'))
 
-# Baseline team-number (dXSB = index + 1) ranges from issue #6.
-# These are claims to VERIFY against the save, not facts.
+# NHL 27 team-number ranges (issue 19): they mirror the NHL 27 section of
+# docs/leagues.md and the tool/leagues.py registry. Running this script on a
+# fresh save re-verifies them - they are claims to check, not facts. The old
+# issue #6 baseline (and its "misc" bands) is gone: NHL 27 renumbered the
+# leagues and has no Top Prospects teams.
 BASELINE_RANGES = [
     ('NHL', 1, 32),
     ('AHL', 37, 68),
-    ('ECHL', 69, 96),
-    ('OHL', 99, 116),
-    ('QMJHL', 117, 134),
-    ('WHL', 135, 156),
-    ('Top Prospects', 157, 158),
-    ('Swedish 2nd tier', 163, 172),
-    ('SHL', 173, 186),
-    ('Liiga', 187, 201),
-    ('DEL', 202, 215),
-    ('Czech', 216, 229),
-    ('Swiss NL', 230, 243),
-    ('Austrian/other', 244, 268),
-    ('classic/legends/all-time', 271, 304),
-    ('national teams', 305, 379),
-    ('misc 382', 382, 382),
-    ('misc 394-396', 394, 396),
-    ('misc 501-502', 501, 502),
-    ('misc 603+', 603, 1 << 30),
+    ('ECHL', 69, 98),
+    ('OHL', 99, 118),
+    ('QMJHL', 119, 136),
+    ('WHL', 137, 159),
+    ('Swedish 2nd tier', 162, 175),
+    ('SHL', 176, 189),
+    ('Liiga', 190, 206),
+    ('DEL', 207, 220),
+    ('Czech', 221, 234),
+    ('Swiss NL', 235, 248),
+    ('Mixed European', 249, 267),
+    ('classic/legends/all-time', 279, 315),
+    ('national teams', 318, 381),
+    ('PWHL', 382, 393),
+    ('CHEL', 397, 400),
+    ('Circuit', 601, 721),
 ]
 
 _RUNS = re.compile(rb'[ -~]{3,}')
@@ -61,19 +66,20 @@ def summarize(values):
     return {'min': min(vs), 'max': max(vs), 'avg': sum(vs) / len(vs)}
 
 def pick_sample_teams(teams, ranges=BASELINE_RANGES):
-    """One kOtt team per baseline band, closest to the band's middle.
+    """One kOtt team per band, closest to the band's middle.
 
-    `teams` = iterable of existing team indexes (0-based). Deterministic: ties
-    go to the smaller index. Used to show full kOtt records. #6
+    `teams` = team_table() entries; the pick goes by the buDa-based team number
+    (issue 19: the record position names the wrong team in NHL 27). Shell
+    records (dXSB None) are never picked. Deterministic: ties go to the smaller
+    record index. Used to show full kOtt records. #6
     """
-    have = sorted(set(teams))
     out = []
     for name, lo, hi in ranges:
-        inband = [t for t in have if lo - 1 <= t <= hi - 1]
+        inband = [t for t in teams if t['dXSB'] is not None and lo <= t['dXSB'] <= hi]
         if not inband:
             continue
-        mid = (lo + hi) / 2 - 1
-        out.append(min(inband, key=lambda t: (abs(t - mid), t)))
+        mid = (lo + hi) / 2
+        out.append(min(inband, key=lambda t: (abs(t['dXSB'] - mid), t['index'])))
     return out
 
 def load_db(slot_dir):
@@ -85,13 +91,19 @@ def load_db(slot_dir):
     return rostermod.DB(nhlsave.Roster(copy).db), tmp
 
 def team_table(d):
-    """Per team index: name, kOtt runs, player/owner/roster-row counts. #6
+    """Per kOtt record: team number from buDa, name, kOtt runs, counts. #6, issue 19
 
-    dXSB = index + 1. players = ubPc.dXSB == index+1; owner = ubPc.dbBW == index+1
-    (owner NHL club, see rostermod.swap_players); rows = eGlu.dXSB == index with
-    toWX > 0 (see lineup.Team.rows).
+    Team number = buDa + 1, read by field - never the record position, which in
+    NHL 27 names the wrong team past about 240. Records with buDa = 0 are
+    shells (record 0 is Anaheim, team 1; the other 50 are unnamed): they get
+    'dXSB': None and no player/row counts. players = ubPc.dXSB == number;
+    owner = ubPc.dbBW == number (owner NHL club, see rostermod.swap_players);
+    rows = eGlu.dXSB == number - 1 with toWX > 0 (see lineup.Team.rows).
     """
+    import rostermod
     K = d.tabs['kOtt']
+    kf = {f[0]: f for f in K.fields}
+    names = rostermod.team_names(d)          # {team number: name} by buDa (issue 19)
     players = collections.Counter()
     owners = collections.Counter()
     for i in range(d.P.n):
@@ -105,14 +117,16 @@ def team_table(d):
     for t in range(K.n):
         rec = bytes(d.db[K.rec0 + t * K.rs:K.rec0 + (t + 1) * K.rs])
         runs = printable_runs(rec)
-        tnum = t + 1
-        pn = players.get(tnum, 0)
-        rn = rows.get(t, 0)
+        bu = d.get(K, kf, t, 'buDa')
+        tnum = None if (bu == 0 and t != 0) else bu + 1   # buDa = 0 shells (except record 0)
+        pn = players.get(tnum, 0) if tnum is not None else 0
+        rn = rows.get(tnum - 1, 0) if tnum is not None else 0
+        name = (names.get(tnum, '') if tnum is not None else (runs[0] if runs else ''))
         teams.append({
-            'index': t, 'dXSB': tnum, 'band': classify(tnum),
-            'name': runs[0] if runs else '', 'runs': runs,
-            'players': pn, 'owner': owners.get(tnum, 0), 'rows': rn,
-            'shell': bool(runs) and pn == 0 and rn == 0,          # named, but no players and no roster rows
+            'index': t, 'dXSB': tnum, 'band': classify(tnum) if tnum is not None else None,
+            'name': name, 'runs': runs,
+            'players': pn, 'owner': owners.get(tnum, 0) if tnum is not None else 0, 'rows': rn,
+            'shell': tnum is not None and bool(name) and pn == 0 and rn == 0,   # named, but no players and no roster rows
             'nameless': not runs,                                  # no readable name at all
         })
     return teams, players, owners, rows
@@ -125,7 +139,7 @@ def band_summary(teams, ranges=BASELINE_RANGES):
     """
     bands = []
     for name, lo, hi in ranges:
-        inb = [t for t in teams if lo <= t['dXSB'] <= hi]
+        inb = [t for t in teams if t['dXSB'] is not None and lo <= t['dXSB'] <= hi]
         active = [t['players'] for t in inb if t['players'] > 0]
         bands.append({
             'name': name, 'lo': lo, 'hi': hi,
@@ -136,7 +150,7 @@ def band_summary(teams, ranges=BASELINE_RANGES):
             'rows': sum(t['rows'] for t in inb),
             'teams_with_rows': sum(1 for t in inb if t['rows'] > 0),
         })
-    gaps = sorted({t['dXSB'] for t in teams if t['band'] is None})
+    gaps = sorted({t['dXSB'] for t in teams if t['dXSB'] is not None and t['band'] is None})
     return bands, gaps
 
 def report(slot, d, teams, players, owners, rows, bands, gaps):
@@ -147,15 +161,15 @@ def report(slot, d, teams, players, owners, rows, bands, gaps):
     a(f"field widths: dXSB={d.pf['dXSB'][3]}b  dbBW={bbits}b (max value {2 ** bbits - 1})  toWX={d.ef['toWX'][3]}b")
     a(f"free agents (dXSB=0): {players.get(0, 0)} players")
     a("")
-    a("== TABLES (52) ==")
+    a(f"== TABLES ({len(d.tabs)}) ==")
     for T in d.tabs.values():
         a(f"{T.tag}  records={T.n} recsize={T.rs} fields=" + ' '.join(f'{f[0]}:{f[3]}' for f in T.fields))
     a("")
-    a("== kOtt FULL RECORD DUMP (one sample team per baseline band; all printable runs) ==")
-    sample = set(pick_sample_teams(range(d.tabs['kOtt'].n)))
+    a("== kOtt FULL RECORD DUMP (one sample team per band; all printable runs) ==")
+    sample = {t['index'] for t in pick_sample_teams(teams)}
     for t in teams:
         if t['index'] in sample:
-            a(f"index={t['index']:4d} dXSB={t['dXSB']:4d} band={t['band'] or 'GAP'}  runs={t['runs']}")
+            a(f"index={t['index']:4d} dXSB={t['dXSB'] if t['dXSB'] is not None else 'shell':>4} band={t['band'] or 'GAP'}  runs={t['runs']}")
     a("")
     a("== BAND SUMMARY ==")
     for b in bands:
@@ -165,13 +179,16 @@ def report(slot, d, teams, players, owners, rows, bands, gaps):
           f"active={b['active']:3d} players/team {ps}  rows={b['rows']} teams_with_rows={b['teams_with_rows']}")
     a(f"teams outside every baseline range (gaps): {gaps}")
     a("")
-    a("== TEAMS (per team index) ==")
+    a("== TEAMS (per kOtt record; dXSB from buDa, issue 19) ==")
     a("dXSB  band                      name                        players  owner(dbBW)  rows  flags")
     for t in teams:
         flags = []
-        if t['shell']: flags.append('SHELL')
-        if t['nameless']: flags.append('NO-NAME')
-        a(f"{t['dXSB']:4d}  {t['band'] or 'GAP':<25} {t['name'][:25]:<25} {t['players']:7d} {t['owner']:12d} {t['rows']:5d}  {' '.join(flags)}")
+        if t['dXSB'] is None: flags.append('SHELL-RECORD')
+        else:
+            if t['shell']: flags.append('SHELL')
+            if t['nameless']: flags.append('NO-NAME')
+        num = 'shell' if t['dXSB'] is None else str(t['dXSB'])
+        a(f"{num:>4}  {t['band'] or 'GAP':<25} {t['name'][:25]:<25} {t['players']:7d} {t['owner']:12d} {t['rows']:5d}  {' '.join(flags)}")
     return '\n'.join(out)
 
 def collect(slot, d):
@@ -184,8 +201,8 @@ def main():
     if not args:
         sys.exit(__doc__)
     slot = os.path.realpath(args[0])
-    if 'rostercustom4' in slot.lower():
-        sys.exit('Refusing to open the Main slot (RosterCustom4).')
+    if 'rostercustom0' in slot.lower():
+        sys.exit('Refusing to open the Main slot (RosterCustom0).')
     missing = [f for f in ('DATA', 'INDEX', 'NAME') if not os.path.isfile(os.path.join(slot, f))]
     if missing:
         sys.exit(f'not a save slot folder (missing {", ".join(missing)}): {slot}')
