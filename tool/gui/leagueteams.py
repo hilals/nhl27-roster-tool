@@ -14,6 +14,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.abspath(os.path.join(HERE, '..'))
 sys.path.insert(0, TOOL)
 from leagues import LEAGUES, RosterRules, health_issues, league_of  # noqa: E402  registry (issue #7) is the source of truth; rules (issue #12)
+from sync import TEAM_NAME  # noqa: E402  team0 -> NHL tri code, for the club column of shared-row pages
+
+#: Leagues whose roster rows are shared with players of other clubs (issue 19
+#: follow-up): a national team's roster is eGlu rows pointing at players whose
+#: own dXSB is another club (320 Canada holds 28 rows of Crosby, McDavid ...),
+#: the classic and PWHL bands work the same way. Their pages are built from the
+#: team's own roster rows, not from own players; club leagues keep the
+#: own-player code path untouched.
+SHARED_ROW_LEAGUES = ('national', 'classic', 'pwhl')
 
 # Keys the GUI accepts as the ?league= value: the registry keys minus the
 # explicit "unknown" bucket. "unknown" classifies team numbers that belong to
@@ -56,13 +65,85 @@ def league_list():
     return out
 
 
+def _row_players(d):
+    """(k2w, w2p) for the shared-row leagues (issue 19 follow-up): k2w inverts
+    the cached d.maps() w2k (row key -> wBIz) and w2p maps a wBIz to the player
+    ids carrying it, so a roster row resolves to its players without walking
+    every player's roster_row(). Built once per call, never cached on the
+    model: every edit path resets d._maps, and a stale inverse would name the
+    wrong players."""
+    w2k, _ = d.maps()
+    k2w = {k: w for w, ks in w2k.items() for k in ks}
+    w2p = {}
+    for i in range(d.P.n):
+        w2p.setdefault(d.player_get(i, 'wBIz'), []).append(i)
+    return k2w, w2p
+
+
+def _shared_roster(model, lg, number, t0, rules, on, slots):
+    """Page for a league whose roster rows are shared with players of other
+    clubs (issue 19 follow-up): built from the team's own eGlu rows (dXSB ==
+    t0, toWX > 0), each row resolved through the inverted maps (row key ->
+    wBIz -> player ids), so a national team lists the club players its rows
+    hold. Each entry is the player's summary plus row, dressed, slots, group
+    and his own club (NHL tri for teams 1-32, club name above that, '' for a
+    free agent). A row held by more than one player record marks every entry
+    on it shared_row (the page shows "(same roster row as ...)"), and the
+    dressed counts are per row, not per entry, so a team never shows more
+    dressed players than it has rows. Read-only: info_only, line_editable
+    follows the registry (False for these leagues), from_rows marks the page
+    for the UI (club in brackets), and the notes say where the roster comes
+    from."""
+    d = model.d
+    E, ef = d.E, d.ef
+    k2w, w2p = _row_players(d)
+    players, row_of = [], {}
+    for r in range(E.n):
+        if d.get(E, ef, r, 'dXSB') != t0 or d.get(E, ef, r, 'toWX') <= 0:
+            continue
+        for i in w2p.get(k2w.get(d.get(E, ef, r, 'XSWT')), ()):
+            s = model.summary(i)
+            s['row'] = r
+            s['dressed'] = bool(d.get(E, ef, r, on))
+            s['slots'] = sum(d.get(E, ef, r, b) for b in slots)
+            s['group'] = 'G' if s['pos'] == 'G' else ('D' if s['pos'] in ('LD', 'RD') else 'F')
+            own = d.player_get(i, 'dXSB')
+            s['club'] = TEAM_NAME[own - 1] if 1 <= own <= 32 else (model.club_name(own) if own else '')
+            players.append(s)
+            row_of.setdefault(r, []).append(s)
+    for es in row_of.values():            # entries sharing one row are marked for the page
+        if len(es) > 1:
+            for s in es:
+                s['shared_row'] = True
+    order = {'F': 0, 'D': 1, 'G': 2}
+    players.sort(key=lambda s: (order[s['group']], not s['dressed'], -s.get('ovr', 0)))
+    dsk = dg = 0
+    for es in row_of.values():            # dressed counts per row, not per entry
+        if es[0]['dressed']:
+            if es[0]['group'] == 'G':
+                dg += 1
+            else:
+                dsk += 1
+    issues = []
+    if rules is not None:
+        empty = sum(1 for r in range(E.n)
+                    if d.get(E, ef, r, 'dXSB') == t0 and d.get(E, ef, r, 'toWX') > 0 and r not in row_of)
+        issues = health_issues(rules, dsk, dg, empty, [], len(players))
+    return {'team': str(number), 'players': players, 'not_dressable': [],
+            'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues, 'info_only': True,
+            'line_editable': bool(lg.roster_rules is not None), 'from_rows': True,
+            'notes': ["The roster is read from the team's roster rows; each player's club is shown in brackets."]}
+
+
 def league_teams(model, league_key, rules=None):
     """One entry per team number of `league_key` (team-number ascending, shells
     included), for a loaded Model. Read-only.
 
     Entry keys: team (the team number as a string - the UI identifies teams by
     strings), number, name (kOtt via model.club_name), players (players with
-    dXSB == number), roster_rows (eGlu rows with dXSB == number-1 and toWX > 0),
+    dXSB == number; for the shared-row leagues - national, classic, PWHL - the
+    distinct players on the team's roster rows, issue 19 follow-up),
+    roster_rows (eGlu rows with dXSB == number-1 and toWX > 0),
     roster (players who have a roster row), dressed (roster rows with the
     dressed flag), issues and info_only (True: the listing cannot edit lines,
     whatever the issues say).
@@ -121,6 +202,12 @@ def league_teams(model, league_key, rules=None):
                         occ.setdefault(r, []).append(i)
         else:
             norow_by.setdefault(t, []).append(i)
+    # issue 19 follow-up: the shared-row leagues count the players on the team's
+    # rows (the rows hold players of other clubs), built once for the whole call
+    shared = lg.key in SHARED_ROW_LEAGUES
+    k2w = w2p = None
+    if shared:
+        k2w, w2p = _row_players(d)
     pos_of = {}
     def pos(i):  # positions are looked up once per player (the rule checks need skater/goalie)
         if i not in pos_of:
@@ -149,7 +236,9 @@ def league_teams(model, league_key, rules=None):
                 issues = health_issues(rules, dsk, dg, empty, names, roster_by.get(number, 0))
             out.append({'team': str(number), 'number': number,
                         'name': model.club_name(number),
-                        'players': players_by.get(number, 0),
+                        'players': len({i for r in team_rows.get(t0, ())
+                                        for i in w2p.get(k2w.get(d.get(E, ef, r, 'XSWT')), ())}) if shared
+                                   else players_by.get(number, 0),
                         'roster_rows': rows_by.get(t0, 0),
                         'roster': roster_by.get(number, 0),
                         'dressed': dressed_by.get(t0, 0),
@@ -178,8 +267,9 @@ def roster_for(model, number, rules=None):
     not_dressable. Players are sorted exactly like the NHL page (F, D, G,
     dressed first, then overall descending).
 
-    Only this team's players are looked up (roster_row() is called for them
-    alone), so the NHL path is untouched.
+    The shared-row leagues (SHARED_ROW_LEAGUES: national, classic, PWHL) are
+    the exception: their rows hold players of other clubs, so the page is
+    built from the team's own rows instead - see _shared_roster.
     """
     lg = league_of(number)
     if rules is NO_RULES:  # the caller opted out of the health checks (issue #12)
@@ -192,6 +282,8 @@ def roster_for(model, number, rules=None):
     on = bits[66]          # dressed flag: same derivation as model._roster_index
     slots = [b for b in bits if b != on]
     t0 = number - 1
+    if lg is not None and lg.key in SHARED_ROW_LEAGUES:
+        return _shared_roster(model, lg, number, t0, rules, on, slots)   # issue 19 follow-up: rows, not own players
     players, norow = [], []
     used_rows = set()
     for i in range(d.P.n):

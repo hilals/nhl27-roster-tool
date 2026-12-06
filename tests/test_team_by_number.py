@@ -43,9 +43,14 @@ class FakeDB:
             return self.E.rows[r].get(col, 0)
         raise AssertionError('unexpected table in d.get')
 
+    def maps(self):                       # same shape as rostermod.DB.maps: (w2k, k2rows)
+        return {}, {}                     # the shared-row leagues (issue 19 follow-up) resolve nothing here
+
     def player_get(self, i, tag):
         if tag == 'dXSB':
             return self.players[i][0]
+        if tag == 'wBIz':
+            return 0
         raise AssertionError('unexpected player column %r' % tag)
 
     def roster_row(self, i, team0=None):     # same signature as rostermod.DB.roster_row

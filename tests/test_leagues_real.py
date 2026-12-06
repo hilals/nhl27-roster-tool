@@ -30,6 +30,15 @@ def _names(real_save):
     return team_names(DB(nhlsave.Roster(real_save).db))
 
 
+def _model(real_save):
+    """A real Model over the save copy (the test_sync_diff pattern: point
+    model.SAVES at the fixture's folder, load by slot name). In memory only."""
+    import os
+    import model
+    model.SAVES = os.path.dirname(real_save)
+    return model.Model(os.path.basename(real_save))
+
+
 def test_nhl_names_match_the_sync_club_order(real_save):
     assert len(NHL_CLUBS) == len(sync.TRI_TEAM0) == 32
     assert list(sync.TRI_TEAM0.values()) == list(range(32))   # the order the list below follows
@@ -87,3 +96,49 @@ def test_alias_and_us_chl_names_resolve_to_one_team(real_save):
     # an accented external name and its ASCII spelling land on the same team
     assert placer.by_club('Québec', 'QMJHL') == placer.by_club('Quebec', 'QMJHL')
     assert placer.by_club('Köln', 'DEL') == placer.by_club('Koln', 'DEL')
+
+
+def test_national_pages_list_the_rows_players(real_save):
+    """Issue 19 follow-up on the RC1 copy: 320 Canada lists the 28 club players
+    its rows hold (all on NHL clubs, 20 dressed), 338 USA lists 26; in the
+    league list neither is counted empty. Counts and clubs only - no names."""
+    import leagueteams
+    m = _model(real_save)
+    can = leagueteams.roster_for(m, 320)
+    usa = leagueteams.roster_for(m, 338)
+    assert len(can['players']) == 28, len(can['players'])
+    assert len(usa['players']) == 26, len(usa['players'])
+    tri = set(sync.TEAM_NAME.values())
+    assert all('club' in p and p['club'] in tri for p in can['players']), 'a Canada row holds a non-NHL player'
+    assert all('club' in p for p in usa['players'])
+    assert can['dressed_skaters'] + can['dressed_goalies'] == 20
+    assert len(can.get('notes', [])) == 1
+    lst = {e['number']: e for e in leagueteams.league_teams(m, 'national')}
+    assert lst[320]['players'] == 28 and lst[338]['players'] == 26
+    assert lst[320]['players'] > 0 and lst[338]['players'] > 0   # neither is counted empty
+
+
+def test_club_league_pages_keep_the_own_player_payload(real_save):
+    """Every club-league page keeps the own-player payload (issue 19 follow-up):
+    no notes / club / shared_row additions, every listed player's own dXSB is
+    the team number, and the counts agree with the league list (players with a
+    row = the list's roster, the rest not_dressable)."""
+    import leagueteams
+    m = _model(real_save)
+    tri = set(sync.TEAM_NAME.values())
+    checked = 0
+    for key in ('ahl', 'echl', 'ohl', 'qmjhl', 'whl', 'swedish_2nd', 'shl',
+                'liiga', 'del', 'czech', 'swiss_nl', 'mixed_europe'):
+        for e in leagueteams.league_teams(m, key):
+            if not (e['players'] or e['roster_rows']):
+                continue                     # pure shell: nothing to compare
+            page = leagueteams.roster_for(m, e['number'])
+            assert 'notes' not in page and 'from_rows' not in page
+            for p in page['players']:
+                assert 'shared_row' not in p
+                assert p['club'] not in tri, 'a club-league entry carries the shared page\'s tri code'
+                assert m.d.player_get(p['id'], 'dXSB') == e['number']
+            assert len(page['players']) == e['roster']
+            assert len(page['not_dressable']) == e['players'] - e['roster']
+            checked += 1
+    assert checked > 100, checked
