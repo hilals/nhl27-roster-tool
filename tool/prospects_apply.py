@@ -89,14 +89,21 @@ ALIAS = ('quebec', 'frolunda', 'farjestad', 'linkoping', 'timra', 'vaxjo', 'assa
 US_CHL = ('everett', 'portland', 'seattle', 'spokane', 'tricity', 'wenatchee',
           'erie', 'flint', 'saginaw')
 
+#: The leagues a prospect may sit on: the club leagues (issue 19 follow-up).
+#: National, classic and PWHL are playable in the game but are not club
+#: rosters - the old t >= 257 rule kept prospects off the national and mode
+#: teams, and "not playable" alone would let them stay parked on a national
+#: team (e.g. the USA juniors on team 351).
+CLUB_LEAGUES = ('nhl', 'ahl', 'echl', 'ohl', 'qmjhl', 'whl', 'swedish_2nd', 'shl',
+                'liiga', 'del', 'czech', 'swiss_nl', 'mixed_europe')
+
 def junk(t):
     """True when a prospect sitting on team number t is on a junk team: he is a
-    free agent, or the number is not in a playable league (the registry decides
-    - unknown bucket, CHEL, circuits; issue 19). The old fixed exclusions
-    (t >= 257 and the 157/158 top-prospects numbers) are gone: NHL 27 has no
-    Top Prospects teams - 157/158 are WHL clubs now."""
+    free agent, or his team's league is not one of the club leagues (issue 19
+    follow-up: national / classic / PWHL / CHEL / circuit / top-prospect /
+    unknown teams are all junk - as the old t >= 257 rule treated them)."""
     lg = leagues.league_of(t)
-    return t == 0 or lg is None or not lg.playable
+    return t == 0 or lg is None or lg.key not in CLUB_LEAGUES
 
 
 class Placer:

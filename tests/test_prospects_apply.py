@@ -76,11 +76,20 @@ def test_alias_clubs_resolve_by_name_not_by_old_number():
     assert p2.by_club('Frolunda', 'SHL') is None
 
 
-def test_junk_means_not_in_a_playable_league():
+def test_junk_means_not_a_club_league():
+    """Issue 19 follow-up: junk = free agent or a team whose league is not one
+    of the club leagues. National, classic and PWHL are playable in the game
+    but are not club rosters, so a prospect parked on one (the old t >= 257
+    rule kept them off; "not playable" alone would let them stay on team 351,
+    the USA juniors) is junk."""
     assert pa.junk(0)                        # free agent
     assert pa.junk(33)                       # unknown bucket (division template)
-    assert pa.junk(397) and pa.junk(601)     # CHEL / circuits: not playable
+    assert pa.junk(397) and pa.junk(601)     # CHEL / circuits
     assert pa.junk(501)                      # the old circuit_9 numbers are 'unknown' now
+    assert pa.junk(351)                      # national team (USA juniors: Eiserman, Zellers...)
+    assert pa.junk(318)                      # national team (Austria)
+    assert pa.junk(312)                      # classic / all-time team
+    assert pa.junk(382)                      # PWHL
     assert not pa.junk(1) and not pa.junk(37)   # NHL / AHL
     assert not pa.junk(157)                  # 157/158 are WHL clubs in NHL 27, not top-prospect junk
-    assert not pa.junk(382)                  # PWHL is a playable league
+    assert not pa.junk(162) and not pa.junk(249)  # Swedish 2nd tier / Mixed European
