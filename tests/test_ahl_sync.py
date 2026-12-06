@@ -20,6 +20,7 @@ sys.path.insert(0, _HERE)
 
 import lineup
 import ops
+import server as servermod
 from sources import ahl_sync
 from sources import base
 from test_move_to import binding_of, fresh, fresh_multi, give_intl_row, req, srv
@@ -278,8 +279,12 @@ def test_ahl_sync_routes_preview_apply_and_are_idempotent(srv, monkeypatch):
     assert code == 200 and r['pending'] == 0
     assert d.player_get(44, 'dXSB') == 37 and d.player_get(1, 'dXSB') == 1
 
-    # Both POST and GET to /api/ahlsync/apply are accepted
+    # issue #15 follow-up: apply is POST-only. A GET is refused (404) and changes
+    # nothing; the POST route still applies and undoes as before.
     code, r = req(srv, '/api/ahlsync/apply')
+    assert code == 404, code
+    assert d.player_get(44, 'dXSB') == 37 and d.player_get(1, 'dXSB') == 1
+    code, r = req(srv, '/api/ahlsync/apply', {})
     assert code == 200 and r['applied'] == 2 and not r['failed'], r
     assert r['pending'] == 1 and r['edited'] > 0
     code, r = req(srv, '/api/journal/undo', {})
@@ -404,3 +409,28 @@ def test_plan_does_not_release_nhl_players_when_city_name_collides():
     # Cale Makar (id 0 on team 1) must NOT be moved to free agents
     cale_moves = [mv for mv in p['moves'] if mv['id'] == 0]
     assert cale_moves == [], "Cale Makar on NHL team was wrongly marked for move/release!"
+
+
+# --------------------------------------------------------------- route safety
+
+def test_ahlsync_apply_is_post_only_not_get(srv):
+    """Issue #15 follow-up: /api/ahlsync/apply changes the open roster, so it must
+    not answer a GET. A GET can be fired by an <img src> tag on any web page the
+    person has open, which would edit their roster without them pressing anything.
+    The GET route is gone (404); the POST route below still works."""
+    servermod.STATE['m'] = None
+    m = fresh()
+    servermod.STATE['m'] = m
+    d = m.d
+    before = {i: d.player_get(i, 'dXSB') for i in range(d.P.rec_cnt)}
+
+    code, _ = req(srv, '/api/ahlsync/apply')          # body=None -> a GET
+    assert code == 404, code                          # the GET route no longer exists
+    after = {i: d.player_get(i, 'dXSB') for i in range(d.P.rec_cnt)}
+    assert before == after, 'a GET to /api/ahlsync/apply changed the roster'
+    assert len(m.journal.entries) == 0, 'a GET to /api/ahlsync/apply opened a journal entry'
+
+    # the POST route is still there and reachable (empty source file -> 200 with 0 applied,
+    # or a clear error; either way it is not a 404 "no such route")
+    code, _ = req(srv, '/api/ahlsync/apply', {})
+    assert code != 404, code

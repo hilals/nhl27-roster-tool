@@ -1,7 +1,7 @@
 """Local roster-editor server. Run:  python tool/gui/server.py   (opens http://127.0.0.1:8765). Standard library only."""
 import collections, json, os, sys, threading, time, webbrowser, traceback
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs, unquote
+from urllib.parse import urlparse, parse_qs, unquote, urlsplit
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))   # the tool/ directory: xfdata (issue #15)
@@ -89,6 +89,34 @@ def jop(m, kind, fn, label=None, players=None, label_fn=None):
     return out
 
 class H(BaseHTTPRequestHandler):
+    # issue #15: the API only answers the editor's own page. A page from another
+    # origin (a DNS-rebinding attack or a CSRF form/fetch) must be refused.
+    LOOPBACK = ('127.0.0.1', 'localhost')
+    EDITOR_HEADER = 'X-NHL27-Editor'
+
+    def _host_ok(self):
+        """The Host header must name the loopback address. A rebinding attack
+        resolves its own domain to 127.0.0.1 but still sends that domain in
+        Host, so checking Host stops it; a missing Host is refused too."""
+        host = (self.headers.get('Host') or '').rsplit(':', 1)[0].strip().lower()
+        return host in self.LOOPBACK
+
+    def _origin_ok(self):
+        """A request that carries Origin must come from this editor's own page:
+        http scheme, loopback host, same port as the Host header. No Origin is
+        fine (tests, curl, same-origin GETs)."""
+        origin = self.headers.get('Origin')
+        if not origin: return True
+        try:
+            p = urlsplit(origin)
+        except ValueError:
+            return False
+        if p.scheme != 'http' or (p.hostname or '').lower() not in self.LOOPBACK: return False
+        return p.netloc == (self.headers.get('Host') or '')
+
+    def _refuse(self, why):
+        self.send(403, {'error': why, 'code': 'refused'})
+
     def log_message(self, fmt, *a):
         # keep the last 200 request lines in memory; the diagnostics bundle
         # (GET /api/diagnostics, issue #31) ships them for support
@@ -101,6 +129,8 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get('Content-Length') or 0)
         return json.loads(self.rfile.read(n) or b'{}')
     def do_GET(self):
+        if not self._host_ok():   # issue #15: stop DNS rebinding before anything else
+            return self._refuse('This request did not come from the editor page (Host: %s). Only the editor itself can talk to it.' % (self.headers.get('Host') or 'none'))
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
             with LOCK:
@@ -240,9 +270,9 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/ahlsync/info':
                     import fetch_ahl
                     return self.send(200, fetch_ahl.get_ahl_file_info())
-                if u.path == '/api/ahlsync/apply':
-                    r = jop(need(), 'sync', lambda: ops.ahl_apply(need()), label='AHL roster sync')
-                    return self.send(200, {**r, **status()})
+                # /api/ahlsync/apply changes the open roster, so it is POST-only (issue #15
+                # follow-up): a GET could be triggered by an <img> tag on any web page.
+                # The POST route below is the only way in.
                 if u.path == '/api/ahlsync': return self.send(200, ops.ahl_preview(need()))
                 if u.path == '/api/offseason/preview':
                     # Offseason wizard preview (issue #28, plan item 28):
@@ -312,7 +342,17 @@ class H(BaseHTTPRequestHandler):
         except Exception as e:
             traceback.print_exc(); self.send(400, {'error': str(e)})
     def do_POST(self):
+        if not self._host_ok():   # issue #15: stop DNS rebinding before anything else
+            return self._refuse('This request did not come from the editor page (Host: %s). Only the editor itself can talk to it.' % (self.headers.get('Host') or 'none'))
         u = urlparse(self.path)
+        if u.path.startswith('/api/'):
+            # issue #15: a custom header cannot be set by a plain form POST from
+            # another web page (that would need a CORS preflight, which fails),
+            # and a foreign Origin is refused even when the header is present.
+            if (self.headers.get(self.EDITOR_HEADER) or '') != '1':
+                return self._refuse('Missing the %s header: API requests must come from the editor page, not another web page.' % self.EDITOR_HEADER)
+            if not self._origin_ok():
+                return self._refuse('This request came from another web page (Origin: %s).' % self.headers.get('Origin'))
         try:
             b = self.body()
             if u.path == '/api/browse': return self.send(200, {'path': model.browse_folder()})      # waits for the person; do not hold the lock

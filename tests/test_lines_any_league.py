@@ -279,6 +279,7 @@ def test_read_only_leagues_are_rejected():
 def req(base, path, body=None):
     data = None if body is None else json.dumps(body).encode()
     r = urllib.request.Request(base + path, data=data, method='POST' if data is not None else 'GET')
+    r.add_header('X-NHL27-Editor', '1')   # issue #15: the API only answers the editor page
     if data is not None:
         r.add_header('Content-Type', 'application/json')
     try:
