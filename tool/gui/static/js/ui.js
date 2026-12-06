@@ -226,7 +226,7 @@ async function jRefresh(){
   });
   box.innerHTML=html;
   box.querySelectorAll('.jrev').forEach(b=>{b.onclick=async()=>{
-    try{const s=await api('/api/journal/revert',{id:+b.dataset.id});setStatus(s);say('Reverted: '+(s.reverted||''));await jRefresh();refresh()}
+    try{const s=await api('/api/journal/revert',{id:+b.dataset.id});setStatus(s);say('Reverted: '+(s.reverted||''));await jRefresh();refresh();reloadCard()}
     catch(err){say(err.message,'err')}}});
 }
 function jOpen(){JOPEN=true;$('#journalDrawer').style.display='block';jRefresh().catch(()=>{})}
@@ -234,8 +234,16 @@ function jClose(){JOPEN=false;$('#journalDrawer').style.display='none'}
 $('#reviewBtn').onclick=()=>{$('#journalDrawer').style.display==='none'?jOpen():jClose()};
 $('#jClose').onclick=jClose;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#journalDrawer').style.display!=='none')jClose()});
+// Reload the open player card after Undo / Redo / Revert (issue 20): without it the card kept
+// showing the value just taken back, and pressing Apply would write that value again.
+// A player who no longer loads closes the card quietly instead of showing an error.
+async function reloadCard(){
+  if(SEL===null)return;
+  try{CUR=await api('/api/player/'+SEL);render()}
+  catch(e){SEL=null;CUR=null;$('#detail').innerHTML='<div class="hint">Select a player.</div>'}
+}
 async function jAct(p,done){
-  try{const s=await api(p,{});setStatus(s);say(done(s));await jRefresh();refresh()}
+  try{const s=await api(p,{});setStatus(s);say(done(s));await jRefresh();refresh();reloadCard()}
   catch(err){say(err.message,'err')}
 }
 $('#jUndo').onclick=()=>jAct('/api/journal/undo',s=>'Undid: '+(s.undone||''));
