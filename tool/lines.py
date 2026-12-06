@@ -54,7 +54,10 @@ def autolines(sy, plan, log=print, teams=None):
             for r0, fl in order:
                 if cls == 'F':
                     wantc = bc(fl) >= 0.5
-                    pick = next((r for r in left if (info.get(occ[r], {}).get('rec', [0, 0, 0, 0, ''])[4] == 'C') == wantc), None) or left[0]
+                    # row 0 is a real row index: `next(...) or left[0]` would treat a
+                    # match on row 0 as no match and deal the bundle to left[0] (issue #17)
+                    pick = next((r for r in left if (info.get(occ[r], {}).get('rec', [0, 0, 0, 0, ''])[4] == 'C') == wantc), None)
+                    if pick is None: pick = left[0]
                 else: pick = left[0]
                 left.remove(pick); assign[pick] = fl
             snap = {r: [sy.eg(r, b) for b in bits] for r in rs}
