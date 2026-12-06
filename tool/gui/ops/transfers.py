@@ -197,10 +197,12 @@ def _intl_block(t0):
 
     Issue 19: the national start comes from the registry, not a hard-coded
     number. Teams 305-317 (classic legends / All-Time and the two gaps between
-    it and the national band) stay covered too: measured on the RC1 copy, one
-    Liiga player holds a roster row on team 307 while his club is in a pro
-    league, so narrowing the guard to the national band alone would flag that
-    normal-looking row as a move problem."""
+    it and the national band) stay covered too: measured on the RC1 copy, a
+    player holds a roster row on team 307 whose club is in the Liiga (record
+    12769, "Lycksell") - that record sits past ubPc's rec_cnt, one of the
+    leftover records with broken names, but the row is in the save, so
+    narrowing the guard to the national band alone would flag that
+    normal-looking row as a move problem. 305-317 stay covered anyway."""
     national_start = leagues.LEAGUES['national'].team_numbers[0][0]   # 318 in NHL 27
     return 32 <= t0 <= 35 or 304 <= t0 <= 316 or t0 + 1 >= national_start
 

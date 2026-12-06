@@ -116,6 +116,12 @@ def test_national_pages_list_the_rows_players(real_save):
     lst = {e['number']: e for e in leagueteams.league_teams(m, 'national')}
     assert lst[320]['players'] == 28 and lst[338]['players'] == 26
     assert lst[320]['players'] > 0 and lst[338]['players'] > 0   # neither is counted empty
+    # 351 (USA juniors): the leftovers past ubPc.rec_cnt are gone, so its 25
+    # rows hold exactly 25 players - Caleb Heil on row 8786, the team's own
+    # player, not a leftover record sharing his wBIz
+    jr = leagueteams.roster_for(m, 351)
+    assert len(jr['players']) == 25 and lst[351]['players'] == 25 and lst[351]['roster_rows'] == 25
+    assert any(p['first'] == 'Caleb' and p['last'] == 'Heil' and p['row'] == 8786 for p in jr['players'])
 
 
 def test_classic_bucket_rows_count_as_empty(real_save):

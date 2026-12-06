@@ -36,7 +36,7 @@ class FakeDB:
     list of player wBIz values."""
 
     def __init__(self, players, rows, w2k=None, wbiz=None):
-        self.P = type('P', (), {'n': len(players)})()
+        self.P = type('P', (), {'n': len(players), 'rec_cnt': len(players)})()
         self.players = players
         self.E = FakeRows(rows)
         self.ef = {f[0]: (f[1], f[2]) for f in self.E.fields}

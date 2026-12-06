@@ -69,13 +69,16 @@ def _row_players(d):
     """(k2w, w2p) for the shared-row leagues (issue 19 follow-up): k2w inverts
     the cached d.maps() w2k (row key -> wBIz) and w2p maps a wBIz to the player
     ids carrying it, so a roster row resolves to its players without walking
-    every player's roster_row(). Built once per call, never cached on the
-    model: every edit path resets d._maps, and a stale inverse would name the
-    wrong players."""
+    every player's roster_row(). w2p is built over d.P.rec_cnt, not d.P.n: the
+    records past the table's record count are leftovers with broken names (on
+    the RC1 copy 4355 of them, first name a control character, last name empty)
+    and must never land on a page or in a count (issue 19 follow-up). Built
+    once per call, never cached on the model: every edit path resets d._maps,
+    and a stale inverse would name the wrong players."""
     w2k, _ = d.maps()
     k2w = {k: w for w, ks in w2k.items() for k in ks}
     w2p = {}
-    for i in range(d.P.n):
+    for i in range(d.P.rec_cnt):
         w2p.setdefault(d.player_get(i, 'wBIz'), []).append(i)
     return k2w, w2p
 
@@ -88,8 +91,9 @@ def _shared_roster(model, lg, number, t0, rules, on, slots):
     hold. Each entry is the player's summary plus row, dressed, slots, group
     and his own club (NHL tri for teams 1-32, club name above that, '' for a
     free agent). A row held by more than one player record marks every entry
-    on it shared_row (the page shows "(same roster row as ...)"), and the
-    dressed counts are per row, not per entry, so a team never shows more
+    on it shared_row (the page shows "(same roster row as ...)"). Players past
+    d.P.rec_cnt are leftovers and never reach a page or a count (_row_players).
+    The dressed counts are per row, not per entry, so a team never shows more
     dressed players than it has rows. A row whose key resolves to wBIz 0 (the
     no-game-id bucket) counts as empty, exactly like a row with no player: no
     entry, and no dressed count even with the dressed bit set. Read-only:
