@@ -90,16 +90,14 @@ def _shared_roster(model, lg, number, t0, rules, on, slots):
     wBIz -> player ids), so a national team lists the club players its rows
     hold. Each entry is the player's summary plus row, dressed, slots, group
     and his own club (NHL tri for teams 1-32, club name above that, '' for a
-    free agent). A row held by more than one player record marks every entry
-    on it shared_row (the page shows "(same roster row as ...)"). Players past
-    d.P.rec_cnt are leftovers and never reach a page or a count (_row_players).
-    The dressed counts are per row, not per entry, so a team never shows more
-    dressed players than it has rows. A row whose key resolves to wBIz 0 (the
-    no-game-id bucket) counts as empty, exactly like a row with no player: no
-    entry, and no dressed count even with the dressed bit set. Read-only:
-    info_only, line_editable follows the registry (False for these leagues),
-    from_rows marks the page for the UI (club in brackets), and the notes say
-    where the roster comes from."""
+    free agent). Players past d.P.rec_cnt are leftovers and never reach a page
+    or a count (_row_players). The dressed counts are per row, not per entry,
+    so a team never shows more dressed players than it has rows. A row whose
+    key resolves to wBIz 0 (the no-game-id bucket) counts as empty, exactly
+    like a row with no player: no entry, and no dressed count even with the
+    dressed bit set. Read-only: info_only, line_editable follows the registry
+    (False for these leagues), from_rows marks the page for the UI (club in
+    brackets), and the notes say where the roster comes from."""
     d = model.d
     E, ef = d.E, d.ef
     k2w, w2p = _row_players(d)
@@ -123,10 +121,6 @@ def _shared_roster(model, lg, number, t0, rules, on, slots):
             s['club'] = TEAM_NAME[own - 1] if 1 <= own <= 32 else (model.club_name(own) if own else '')
             players.append(s)
             row_of.setdefault(r, []).append(s)
-    for es in row_of.values():            # entries sharing one row are marked for the page
-        if len(es) > 1:
-            for s in es:
-                s['shared_row'] = True
     order = {'F': 0, 'D': 1, 'G': 2}
     players.sort(key=lambda s: (order[s['group']], not s['dressed'], -s.get('ovr', 0)))
     dsk = dg = 0

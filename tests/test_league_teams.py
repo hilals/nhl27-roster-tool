@@ -184,10 +184,9 @@ def test_league_teams_ahl_fake():
 def test_shared_row_league_lists_players_of_other_clubs():
     """Issue 19 follow-up: a national team's roster rows hold players of other
     clubs. Team 320 (team0 319): rows 0 and 1 hold players whose own dXSB is an
-    NHL club; row 2 is held by TWO player records sharing one wBIz (the
-    duplicate-record case - both are listed, both marked shared_row) and is
-    dressed, and the dressed counts are per row, so the team shows 2 dressed
-    skaters, not 3. Row 3 has no toWX: not a roster row."""
+    NHL club; row 2 is held by TWO player records sharing one wBIz - both are
+    listed - and is dressed, and the dressed counts are per row, so the team
+    shows 2 dressed skaters, not 3. Row 3 has no toWX: not a roster row."""
     m = make_model([(1, [0]), (2, [1]), (5, [2]), (6, [2])],
                    [{'dXSB': 319, 'toWX': 1, 'XSWT': 100, 'ob66': 1},
                     {'dXSB': 319, 'toWX': 1, 'XSWT': 200, 'ob66': 0},
@@ -200,7 +199,6 @@ def test_shared_row_league_lists_players_of_other_clubs():
     page = leagueteams.roster_for(m, 320)
     assert [p['id'] for p in page['players']] == [0, 2, 3, 1]   # F dressed, F dressed (shared pair), G undressed
     assert [p['club'] for p in page['players']] == ['ANA', 'CGY', 'CAR', 'WPG']
-    assert [p.get('shared_row', False) for p in page['players']] == [False, True, True, False]
     assert (page['dressed_skaters'], page['dressed_goalies']) == (2, 0)   # per row: rows 0 + 2, not 3 entries
     assert page['not_dressable'] == [] and page['info_only'] and not page['line_editable']
     assert page['from_rows'] is True
