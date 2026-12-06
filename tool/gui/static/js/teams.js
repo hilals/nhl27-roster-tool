@@ -54,11 +54,11 @@ async function loadTeams(){
         note.textContent=(lg?lg.name:'This league')+' is not usable in the game: '+(lg&&lg.notes?lg.notes:'no team in it has a roster row.');
         note.style.display='';
       }else hideLeagueNote();
-      // teams with no players are hidden by default (toggle below); the full list stays in TEAMDATA so every team is still reachable (issue #8)
-      const empty=r.teams.filter(t=>t.players===0),bar=getEmptyBar();let shown=r.teams;
+      // teams with neither players nor roster rows are hidden by default (toggle below); the full list stays in TEAMDATA so every team is still reachable (issue #8). A team with rows but no own players (the national teams: issue 19 follow-up) is not hidden.
+      const empty=r.teams.filter(t=>t.players===0&&t.roster_rows===0),bar=getEmptyBar();let shown=r.teams;
       if(empty.length&&empty.length<r.teams.length){
-        if(!SHOWEMPTY)shown=r.teams.filter(t=>t.players>0);
-        bar.innerHTML=(SHOWEMPTY?'Showing '+empty.length+' empty team'+(empty.length===1?'':'s')+' (no players). ':empty.length+' empty team'+(empty.length===1?'':'s')+' hidden (no players). ')+'<button style="font-size:12px">'+(SHOWEMPTY?'Hide them':'Show them')+'</button>';
+        if(!SHOWEMPTY)shown=r.teams.filter(t=>t.players>0||t.roster_rows>0);
+        bar.innerHTML=(SHOWEMPTY?'Showing '+empty.length+' empty team'+(empty.length===1?'':'s')+' (no players, no roster rows). ':empty.length+' empty team'+(empty.length===1?'':'s')+' hidden (no players, no roster rows). ')+'<button style="font-size:12px">'+(SHOWEMPTY?'Hide them':'Show them')+'</button>';
         bar.style.display='';bar.querySelector('button').addEventListener('click',()=>{SHOWEMPTY=!SHOWEMPTY;loadTeams()});
       }else bar.style.display='none';
       $('#teamList').innerHTML='<div class="trow hd info"><div>#</div><div>Team</div><div class="num">Players</div><div class="num">Roster rows</div><div class="num" title="Roster rows with the dressed flag">Dressed</div></div>'+shown.map((t,k)=>`<div class="trow info${TEAM===t.team?' sel':''}" data-t="${esc(t.team)}" title="${esc(t.name)} (save team number ${t.number})"><b>${k+1}</b><div>${esc(t.name||('Team '+t.number))}</div><div class="num">${t.players===0?'no players':t.players}</div><div class="num">${t.roster_rows===0?'no roster rows':t.roster_rows}</div><div class="num">${t.dressed}</div></div>`).join('');
@@ -79,6 +79,7 @@ async function openInfoTeam(id){
     // page has no Fix-lines button, but the line-editable leagues (issue #10)
     // get an Edit lines button in the header
     if(r.issues.length)h+='<div class="issues" style="margin:8px 10px">'+r.issues.map(x=>'<div>⚠ '+esc(x)+'</div>').join('')+'</div>';
+    if(r.notes&&r.notes.length)h+='<div class="tnote" style="margin:8px 10px">'+r.notes.map(x=>'<div>'+esc(x)+'</div>').join('')+'</div>';   // issue 19 follow-up: shared-row pages say where the roster comes from
     if(r.players.length===0&&r.not_dressable.length===0){
       h+='<div class="hint" style="margin:8px 10px">No players on this team.</div>';
     }else{
@@ -91,7 +92,7 @@ async function openInfoTeam(id){
         h+='<div class="hint" style="margin:8px 10px">Lines for this league are read-only here: '+(lg&&!lg.playable?"the game cannot use this league, so it has no usable lines.":"its roster rows are shared with other teams' players, so the tool cannot re-deal them (issue #51).")+'</div>';
       }
       for(const g of ['F','D','G']){const L=r.players.filter(p=>p.group===g);const d=L.filter(p=>p.dressed).length;
-        h+=`<div class="grp"><span>${G[g]}</span><span>${d} dressed of ${L.length}</span></div>`+L.map(p=>`<div class="prow${p.dressed?'':' off'}" data-id="${p.id}"><span class="dr" title="${p.dressed?'dressed':'not dressed (scratched)'}">${p.dressed?'●':'○'}</span><div>${esc(p.first)} ${esc(p.last)}${p.edited?' <span class="dot">●</span>':''}${XF.chips(p)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('')}
+        h+=`<div class="grp"><span>${G[g]}</span><span>${d} dressed of ${L.length}</span></div>`+L.map(p=>{const sh=p.shared_row?r.players.find(q=>q.row===p.row&&q!==p):null;return `<div class="prow${p.dressed?'':' off'}" data-id="${p.id}"><span class="dr" title="${p.dressed?'dressed':'not dressed (scratched)'}">${p.dressed?'●':'○'}</span><div>${esc(p.first)} ${esc(p.last)}${r.from_rows&&p.club?' ('+esc(p.club)+')':''}${p.edited?' <span class="dot">●</span>':''}${XF.chips(p)}${sh?' <span class="sub">(same roster row as '+esc(sh.first+' '+sh.last)+')</span>':''}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`}).join('')}
       if(r.not_dressable.length)h+='<div class="grp"><span>On the team but without a roster row (cannot be dressed)</span></div>'+r.not_dressable.map(p=>`<div class="prow off" data-id="${p.id}"><span>–</span><div>${esc(p.first)} ${esc(p.last)}${XF.chips(p)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('');
     }
     $('#teamDetail').innerHTML=h;
