@@ -146,23 +146,39 @@ async function giveSpot(pid,t){
 function openReplace(r,teamKey){
   const year=r.junior?r.junior.year:null;
   const opts=r.players.slice().sort((a,b)=>(b.too_old?1:0)-(a.too_old?1:0)).map(p=>`<option value="${p.id}" data-g="${p.group}">${esc(p.first+' '+p.last)} (${esc(p.pos)}${p.club?', '+esc(p.club):''}${p.too_old?', born '+p.born+', too old for '+year:''})</option>`).join('');
-  const pairHtml=()=>`<div class="rpair" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0"><label>Take off<br><select class="rout" style="width:100%"><option value="">— pick a player —</option>${opts}</select></label><label>Put on<br><input class="rq" placeholder="Type a name to search" autocomplete="off" style="width:100%"><select class="rin" style="width:100%"><option value="">— search above —</option></select></label></div>`;
-  modal(`<h3 style="margin-top:0">Replace players on ${esc(r.name)}</h3><div class="sub">The new player takes the old one's spot on this team: his lines, whether he dresses, and his number. Both players stay on their own clubs.${r.junior?' Players born before '+r.junior.born_from+' are too old for the '+year+' World Juniors; they are listed first.':''}</div><div id="rpairs">${pairHtml()}</div><button id="radd" style="font-size:12px">Add another change</button><div id="rprev" style="margin-top:10px"></div><div class="bar"><button class="primary" id="rgo" disabled title="Make the changes shown in the preview">Apply</button><button id="rpv" title="Check the changes before making them">Preview</button><button id="mc">Cancel</button></div>`);
+  // "Put on" is an open list (size=6), so the search results are visible and one click picks a player.
+  const pairHtml=()=>`<div class="rpair" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0"><label>Take off<br><select class="rout" style="width:100%"><option value="">— pick a player —</option>${opts}</select></label><label>Put on<br><input class="rq" placeholder="Type a name to search" autocomplete="off" style="width:100%"><select class="rin" size="6" style="width:100%;margin-top:4px"><option value="" disabled>Type at least 2 letters above</option></select></label></div>`;
+  modal(`<h3 style="margin-top:0">Replace players on ${esc(r.name)}</h3><div class="sub">The new player takes the old one's spot on this team: his lines, whether he dresses, and his number. Both players stay on their own clubs.${r.junior?' Players born before '+r.junior.born_from+' are too old for the '+year+' World Juniors; they are listed first.':''}</div><div id="rpairs">${pairHtml()}</div><button id="radd" style="font-size:12px">Add another change</button><div id="rprev" style="margin-top:10px"><div class="hint">Pick a player to take off, then search for one to put on.</div></div><div class="bar"><button class="primary" id="rgo" title="Make the changes (checked first)">Apply</button><button id="mc">Cancel</button></div>`);
+  const show=pv=>{$('#rprev').innerHTML=(pv.swaps.map(s=>`<div>✔ <b>${esc(s.in.name)}</b> (${esc(s.in.club)}, born ${s.in.born}) in for <b>${esc(s.out.name)}</b> (${esc(s.out.club)}, born ${s.out.born}) · #${s.number}${s.dressed?' · dressed':''}</div>`).join('')+pv.errors.map(e=>`<div style="color:var(--bad)">⚠ ${esc(e)}</div>`).join(''))||'<div class="hint">Pick a player to take off and one to put on.</div>'};
+  const fail=e=>{$('#rprev').innerHTML='<div style="color:var(--bad)">⚠ '+esc(e.message)+'</div>'};
+  const pairs=()=>[...document.querySelectorAll('.rpair')].map(el=>[el.querySelector('.rout').value,el.querySelector('.rin').value]).filter(p=>p[0]&&p[1]).map(p=>[+p[0],+p[1]]);
+  let last=null,seq=0;   // the newest preview, keyed by the picks it checked
+  const preview=async()=>{const P=pairs(),s=++seq;if(!P.length){last=null;return}
+    $('#rprev').innerHTML='<div class="hint">Checking…</div>';
+    try{const pv=await api('/api/national/replace',{team:r.number,pairs:P});if(s!==seq)return;last={key:JSON.stringify(P),pv};show(pv)}
+    catch(e){if(s===seq)fail(e)}};
   const wire=el=>{const q=el.querySelector('.rq'),sel=el.querySelector('.rin');let tm=null;
     q.oninput=()=>{clearTimeout(tm);tm=setTimeout(async()=>{const v=q.value.trim();if(v.length<2)return;
       try{const res=await api('/api/players?'+new URLSearchParams({q:v,lvl:'all',limit:50,sort:'ovr',dir:'desc'}));
         const o=el.querySelector('.rout'),g=o.selectedOptions[0]&&o.selectedOptions[0].dataset.g;   // only players of the same kind as the one coming off
         const grp=x=>x==='G'?'G':(x==='LD'||x==='RD'?'D':'F');
         const rows=(res.players||[]).filter(p=>!g||grp(p.pos)===g);
-        sel.innerHTML=rows.length?'<option value="">— pick one of '+rows.length+' —</option>'+rows.map(p=>`<option value="${p.id}">${esc(p.first+' '+p.last)} (${esc(p.pos)}, ${esc(p.club||p.team||'free agent')}, age ${p.age})</option>`).join(''):'<option value="">no player found'+(g?' of that kind':'')+'</option>';$('#rgo').disabled=true}
-      catch(e){say(e.message,'err')}},250)}};
+        sel.innerHTML=rows.length?rows.map(p=>`<option value="${p.id}">${esc(p.first+' '+p.last)} (${esc(p.pos)}, ${esc(p.club||p.team||'free agent')}, age ${p.age})</option>`).join(''):'<option value="" disabled>No player found'+(g?' of that kind':'')+'</option>';
+        preview()}
+      catch(e){fail(e)}},250)}};
   document.querySelectorAll('.rpair').forEach(wire);
-  $('#rpairs').addEventListener('change',()=>{$('#rgo').disabled=true});
-  $('#radd').onclick=()=>{const w=document.createElement('div');w.innerHTML=pairHtml();const el=w.firstElementChild;$('#rpairs').appendChild(el);wire(el);$('#rgo').disabled=true};
-  const pairs=()=>[...document.querySelectorAll('.rpair')].map(el=>[el.querySelector('.rout').value,el.querySelector('.rin').value]).filter(p=>p[0]&&p[1]).map(p=>[+p[0],+p[1]]);
-  $('#rpv').onclick=async()=>{try{const pv=await api('/api/national/replace',{team:r.number,pairs:pairs()});
-    $('#rprev').innerHTML=(pv.swaps.map(s=>`<div>✔ <b>${esc(s.in.name)}</b> (${esc(s.in.club)}, born ${s.in.born}) in for <b>${esc(s.out.name)}</b> (${esc(s.out.club)}, born ${s.out.born}) · #${s.number}${s.dressed?' · dressed':''}</div>`).join('')+pv.errors.map(e=>`<div style="color:var(--bad)">⚠ ${esc(e)}</div>`).join(''))||'<div class="hint">Pick a player to take off and one to put on.</div>';
-    $('#rgo').disabled=!pv.can_apply}catch(e){say(e.message,'err')}};
-  $('#rgo').onclick=async()=>{try{const res=await api('/api/national/replace',{team:r.number,pairs:pairs(),apply:true});setStatus(res);closeModal();say(res.message+' (not saved yet)');openInfoTeam(teamKey)}catch(e){say(e.message,'err')}};
+  $('#rpairs').addEventListener('change',preview);   // each complete pick is checked straight away
+  $('#radd').onclick=()=>{const w=document.createElement('div');w.innerHTML=pairHtml();const el=w.firstElementChild;$('#rpairs').appendChild(el);wire(el)};
+  $('#rgo').onclick=async()=>{try{const res=await replaceGo(r.number,pairs(),last,show);if(!res)return;setStatus(res);closeModal();say(res.message+' (not saved yet)');openInfoTeam(teamKey)}catch(e){fail(e)}};
   $('#mc').onclick=closeModal;
+}
+// Apply in the Replace players dialog. It is never greyed out, so a click always does something: with nothing
+// picked it says so; when the picks changed since the last check it checks them first (and shows the result);
+// it writes only when that check allows it. Returns the apply result, or null when nothing was written.
+async function replaceGo(team,P,last,show){
+  if(!P.length){show({swaps:[],errors:['Pick a player to take off and one to put on.']});return null}
+  let pv=last&&last.key===JSON.stringify(P)?last.pv:null;
+  if(!pv){pv=await api('/api/national/replace',{team,pairs:P});show(pv)}
+  if(!pv.can_apply)return null;
+  return api('/api/national/replace',{team,pairs:P,apply:true});
 }
