@@ -49,6 +49,12 @@ def is_junior(m, ids):
     return bool(ids) and sum(1 for i in ids if born(m, i) >= JUNIOR_BORN) / len(ids) >= JUNIOR_SHARE
 
 
+def junior_teams(m):
+    """The national teams that are junior teams (is_junior), as the Teams-tab list entries of the national league."""
+    nat = _national_rows(m)
+    return [t for t in m.teams(league='national') if is_junior(m, nat.get(t['number'], []))]
+
+
 def nationality(m, i):
     """The player's nationality code, or None when it is unclear: a 0 (Canada) whose birthplace is not Canadian,
     or a save without the field."""

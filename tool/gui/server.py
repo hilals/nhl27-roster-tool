@@ -315,6 +315,8 @@ class H(BaseHTTPRequestHandler):
                     if key is None:
                         key = next((v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items() if k == 'league'), None)
                     if key is None: key = 'nhl'   # no parameter: exactly today's behaviour
+                    if key == 'world_juniors':    # issue 23: the junior national teams, a view of the national league
+                        return self.send(200, {'teams': ops.national.junior_teams(need())})
                     if key != 'nhl' and key not in leagueteams.KNOWN_KEYS:
                         return self.send(400, {'error': f"unknown league {key!r}; known keys: {', '.join(leagueteams.KNOWN_KEYS)}"})
                     m = need()

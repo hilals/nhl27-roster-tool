@@ -8,7 +8,10 @@ TAB=t;$('#tabP').classList.toggle('on',t==='P');$('#tabT').classList.toggle('on'
 $('#tabP').onclick=()=>showTab('P');$('#tabT').onclick=()=>showTab('T');$('#tabX').onclick=()=>showTab('X');
 async function initLeagueBar(){
   const sel=$('#league');if(!sel)return;
-  if(LEAGUES.length===0){try{LEAGUES=(await api('/api/leagues')).leagues||[]}catch(e){LEAGUES=[]}}
+  if(LEAGUES.length===0){try{LEAGUES=(await api('/api/leagues')).leagues||[]}catch(e){LEAGUES=[]}
+    // issue 23: World Juniors is a view of the national teams (the junior ones, found from birth years), listed after them
+    const ni=LEAGUES.findIndex(l=>l.key==='national');
+    if(ni>=0)LEAGUES.splice(ni+1,0,{key:'world_juniors',name:'World Juniors',tier:LEAGUES[ni].tier,playable:true,notes:[],line_editable:false,view_of:'national'})}
   if(!LEAGUES.some(l=>l.key===LEAGUE))LEAGUE='nhl';   // a stale stored choice must not break the tab
   sel.innerHTML=LEAGUES.map(l=>`<option value="${esc(l.key)}"${l.key===LEAGUE?' selected':''}>${esc(l.name)}${l.playable?'':' (not playable)'}</option>`).join('');
   sel.disabled=LEAGUES.length===0;
@@ -98,7 +101,7 @@ async function openInfoTeam(id){
     }
     $('#teamDetail').innerHTML=h;
     if($('#linesBtn'))$('#linesBtn').onclick=()=>openLines(r.number,r.name||t.name);   // issue #10: the lines editor takes a team number
-    if($('#replBtn'))$('#replBtn').onclick=()=>openReplace(r,id);   // issue 23
+    if($('#replBtn'))$('#replBtn').onclick=()=>{try{openReplace(r,id)}catch(e){say('Replace players could not open: '+e.message,'err')}};   // issue 23: never fail silently
     document.querySelectorAll('.prow').forEach(el=>el.onclick=()=>{showTab('P');select(+el.dataset.id)})
   }catch(e){if(seq===INFO_SEQ)$('#teamDetail').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
 }

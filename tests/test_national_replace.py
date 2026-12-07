@@ -176,6 +176,14 @@ def test_fit_marks_the_search_results():
     assert ops.national.fit(m, 2, [NHL_C])['players'][str(NHL_C)]['fits'] is None   # a club team checks nothing
 
 
+def test_junior_teams_lists_only_the_junior_national_teams(monkeypatch):
+    m = fresh()
+    m.teams = lambda league='nhl', rules=None: [{'team': '200', 'number': NATIONAL}, {'team': '300', 'number': 300}]
+    assert ops.national.junior_teams(m) == []                                     # the fixture's players are born 1996
+    monkeypatch.setattr(ops.national, 'born', lambda m, i: 2007 if 44 <= i < 66 else 1996)
+    assert [t['number'] for t in ops.national.junior_teams(m)] == [NATIONAL]      # 300 has no players: not junior
+
+
 def test_club_teams_are_refused():
     m = fresh()
     with pytest.raises(ValueError, match='national, classic and PWHL'):
@@ -232,6 +240,11 @@ def test_real_save_a_swede_cannot_join_canada(real_save):
                     if p['group'] == 'F' and p['id'] not in junior)
     pv = ops.national.replace_preview(m, CANADA_JUNIORS, [[out['id'], canadian['id']]])
     assert not any('already plays for' in e for e in pv['errors']), pv['errors']   # senior Canada counts as Canada
+
+
+def test_real_save_world_juniors_list(real_save):
+    m = _model(real_save)
+    assert [t['number'] for t in ops.national.junior_teams(m)] == list(range(342, 352))
 
 
 def test_real_save_nationality(real_save):
