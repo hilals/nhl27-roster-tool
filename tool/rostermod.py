@@ -59,9 +59,15 @@ class DB:
         # capacity; for ubPc the records past rec_cnt are unused table space: on a test slot 4109 of the 4355
         # have no name and the rest are broken fragments, none is on an NHL team, every player the tool
         # creates lands below the count (newplayers._bump_count raises it and n with it), and the save's
-        # table CRC covers only rec_cnt records. Other tables keep n = capacity; roster rows (eGlu) past their
-        # count are still an open question (ROADMAP.md).
+        # table CRC covers only rec_cnt records. The same holds for the link records (ZBac): on a test slot
+        # 11373 of 16983 are counted, and the 5610 past the count are leftovers whose keys collide with real
+        # ones (Canada juniors' row key 8192 has its real link at record 7254 plus 16 leftovers past the count,
+        # so the team page resolved the row to nobody). Every in-use roster row whose player is real has its
+        # link below the count; the only rows linked solely past it sit on unusable teams (Circuit 9 #711,
+        # #920) and name nobody. Other tables keep n = capacity; roster rows (eGlu) past their count are
+        # still an open question (ROADMAP.md).
         self.P.n = self.P.rec_cnt
+        self.L.n = self.L.rec_cnt
         self.pf = {f[0]: f for f in self.P.fields}
         self.FIRST, self.LAST, self.NAME_LEN = name_layout(self.pf)
         self.lf = {f[0]: f for f in self.L.fields}

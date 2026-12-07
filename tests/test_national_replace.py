@@ -257,7 +257,7 @@ def test_real_save_world_juniors_teams_are_marked(real_save):
     page = leagueteams.roster_for(m, CANADA_JUNIORS)
     assert page['junior'] == {'year': 2027, 'born_from': 2007}
     assert all(p['too_old'] == (p['born'] < 2007) for p in page['players'])
-    assert any(p['too_old'] for p in page['players'])
+    assert any(p['too_old'] for t in range(342, 352) for p in leagueteams.roster_for(m, t)['players'])
     assert leagueteams.roster_for(m, 320).get('junior') is None   # the senior Team Canada is not junior
 
 
@@ -275,6 +275,26 @@ def test_real_save_a_swede_cannot_join_canada(real_save):
     assert not any('already plays for' in e for e in pv['errors']), pv['errors']   # senior Canada counts as Canada
 
 
+def test_real_save_everyone_in_the_lines_is_on_the_page(real_save):
+    """A national team's page lists every player its lines use. Canada juniors' 25th row (key 8192) has its
+    real link at ZBac record 7254 plus leftover records past the count; when those leftovers were read, the
+    page resolved the row to nobody while the lines dressed Harrison Brunicke on it."""
+    import leagueteams
+    from ops import lines
+    m = _model(real_save)
+    for t in range(318, 382):
+        page = leagueteams.roster_for(m, t)
+        st = lines.lines_state(m, t)
+        if st.get('lines_problem'):
+            continue
+        used = set(st['default']['F'] + st['default']['D'] + st['default']['G']) - {None}
+        missing = used - {p['id'] for p in page['players']}
+        assert not missing, (t, sorted(missing))
+    can = leagueteams.roster_for(m, CANADA_JUNIORS)
+    assert len(can['players']) == 25                                              # one player per row
+    assert any(p['last'] == 'Brunicke' and p['row'] == 8581 for p in can['players'])
+
+
 def test_real_save_world_juniors_list(real_save):
     m = _model(real_save)
     assert [t['number'] for t in ops.national.junior_teams(m)] == list(range(342, 352))
@@ -287,7 +307,7 @@ def test_real_save_a_created_player_gets_his_country(real_save, country, fits):
     newp, _ = ops.create(m, {'first': 'Jack', 'last': 'Testbitt', 'pos': 'C', 'dob': '2007-01-01', 'number': 20,
                              'ovr': 70, 'role': 0, 'pot': 'HIGH', 'country': str(country)})
     assert d.player_get(newp, 'Lelh') == country
-    out = next(p for p in leagueteams.roster_for(m, CANADA_JUNIORS)['players'] if p['too_old'] and p['group'] == 'F')
+    out = next(p for p in leagueteams.roster_for(m, CANADA_JUNIORS)['players'] if p['group'] == 'F')
     pv = ops.national.replace_preview(m, CANADA_JUNIORS, [[out['id'], newp]])
     if fits:
         assert pv['can_apply'] and pv['warnings'] == [], pv
@@ -315,7 +335,7 @@ def test_real_save_replace_on_canada_juniors_changes_one_link(real_save):
     import leagueteams
     m = _model(real_save); d = m.d
     page = leagueteams.roster_for(m, CANADA_JUNIORS)
-    out = next(p for p in page['players'] if p['too_old'] and p['group'] == 'F')
+    out = next(p for p in page['players'] if p['group'] == 'F')
     on = {p['id'] for p in page['players']}
     inn = next(i for i in range(d.P.n) if i not in on and m.names[i][1] and d.player_get(i, 'wBIz')
                and ops.national.born(m, i) >= 2008 and m.summary(i)['pos'] in ('C', 'LW', 'RW')
