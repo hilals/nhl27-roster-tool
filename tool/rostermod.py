@@ -91,7 +91,12 @@ class DB:
         return bytes(self.db[off+byte:off+byte+n]).split(b'\0')[0].decode('latin1')
     def set_pstr(self, i, byte, n, s, clear_name_ids=True):
         off = self.P.rec0 + i * self.P.rs
-        new = s.encode('latin1', 'replace')[:n-1].ljust(n, b'\0')
+        # Names are UTF-8 in the save (EA's "Norén" is b'Nor\xc3\xa9n'; readers decode latin1 and sync.fixm repairs it).
+        # Cut whole characters only, so a 2-byte letter is never split at the end of the field.
+        new = s.encode('utf-8')
+        while len(new) > n - 1:
+            s = s[:-1]; new = s.encode('utf-8')
+        new = new.ljust(n, b'\0')
         cur = bytes(self.db[off+byte:off+byte+n])
         if new != cur and self.journal is not None:
             self.journal.note('ubPc', i, 'name@%d' % byte, cur, new, raw=True, off=byte, n=n)
