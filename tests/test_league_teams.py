@@ -56,6 +56,8 @@ class FakeDB:
             return self.players[i][0]
         if tag == 'wBIz':
             return self.wbiz[i]
+        if tag == 'qFnd':
+            return 96            # born 1996 (issue 23: the national pages read birth years for the junior check)
         raise AssertionError('unexpected player column %r' % tag)
 
     def roster_row(self, i, team0=None):     # same signature as rostermod.DB.roster_row

@@ -617,6 +617,16 @@ class H(BaseHTTPRequestHandler):
                     msg = jop(need(), 'move', lambda: ops.roster_spot(need(), pid, down), players=[pid, down])
                     return self.send(200, {'message': msg, **status()})
 
+                if u.path == '/api/national/replace':
+                    # issue 23: {team, pairs: [[out, in], ...]} previews; with apply it re-points those roster rows of a
+                    # national / classic / PWHL team at the new players as one journal entry
+                    team = int(b['team']); pairs = b.get('pairs') or []
+                    if not b.get('apply'):
+                        return self.send(200, ops.national.replace_preview(need(), team, pairs))
+                    ids = [int(x) for p in pairs for x in p]
+                    msg = jop(need(), 'move', lambda: ops.national.replace(need(), team, pairs), players=ids)
+                    return self.send(200, {'message': msg, **status()})
+
                 if u.path == '/api/autofix':
                     r = jop(need(), 'fix', lambda: ops.autofix(need(), b.get('team') or None), label='fix lines')
                     return self.send(200, {**r, **status()})

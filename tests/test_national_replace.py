@@ -1,0 +1,153 @@
+"""Replace players on national, classic and PWHL teams (issue 23).
+
+Every roster row has its own link record (ZBac: the row's key -> the player's game id). Replacing a player on a
+national team re-points that one record at the new player, so his club, his club roster row and the old player's
+club and rows stay exactly as they are; the row keeps its line spots, dressed state and number.
+
+The synthetic tests run on CI: a fixture with two NHL clubs (team numbers 1 and 2) and a team 200 that the tests
+treat as a national team (the fixture's team field is too narrow for the real national band, 318-381). The
+real-save tests (skipped without NHL27_TEST_SAVE) work on a copy of a test slot in memory: nothing is written back.
+"""
+import pytest
+
+import leagues
+import ops
+from synthetic_db import make_synthetic_db
+from test_lines_any_league import FixtureDB, LinesModel
+
+NATIONAL = 200                      # treated as a national team by the autouse fixture below
+NHL_C, NHL_G = 0, 18                # an Anaheim centre and goalie (ids 0-21 are team 1)
+NAT_C, NAT_C2, NAT_G = 44, 45, 62   # the national block's players: ids 44-65, same role layout
+
+
+@pytest.fixture(autouse=True)
+def _national_200(monkeypatch):
+    real = leagues.league_of
+    monkeypatch.setattr(leagues, 'league_of', lambda n: leagues.LEAGUES['national'] if n == NATIONAL else real(n))
+
+
+def fresh():
+    d = FixtureDB(make_synthetic_db(teams=(0, 1, NATIONAL - 1)))
+    return LinesModel(d)
+
+
+def _changed(before, after):
+    return [i for i in range(len(before)) if before[i] != after[i]]
+
+
+def test_replace_repoints_one_link_and_nothing_else():
+    m = fresh(); d = m.d
+    club_before = (d.player_get(NHL_C, 'dXSB'), d.roster_row(NHL_C))
+    pv = ops.national.replace_preview(m, NATIONAL, [[NAT_C, NHL_C]])
+    assert pv['can_apply'] and pv['errors'] == [] and len(pv['swaps']) == 1
+    before = bytes(d.db)
+    msg = ops.national.replace(m, NATIONAL, [[NAT_C, NHL_C]])
+    assert 'in for' in msg
+    offs = _changed(before, bytes(d.db))
+    L = d.L
+    assert offs and all(L.rec0 <= o < L.rec0 + L.cap * L.rs for o in offs)          # only the link table
+    assert {(o - L.rec0) // L.rs for o in offs} == {NAT_C}                           # one link record: the row's
+    team = {i for _, _, ps in ops.national._rows(m, NATIONAL - 1) for i in ps}
+    assert NHL_C in team and NAT_C not in team
+    assert (d.player_get(NHL_C, 'dXSB'), d.roster_row(NHL_C)) == club_before         # his club row is untouched
+    assert NHL_C in m.edited and NAT_C in m.edited
+
+
+def test_several_changes_apply_together():
+    m = fresh()
+    ops.national.replace(m, NATIONAL, [[NAT_C, NHL_C], [NAT_C2, NHL_C + 1]])
+    team = {i for _, _, ps in ops.national._rows(m, NATIONAL - 1) for i in ps}
+    assert {NHL_C, NHL_C + 1} <= team and not {NAT_C, NAT_C2} & team
+
+
+@pytest.mark.parametrize('pairs, fragment', [
+    ([[NAT_C, NHL_G]], 'a forward with a forward'),
+    ([[NAT_C, NAT_C2]], 'already on this team'),
+    ([[NAT_C, NHL_C], [NAT_C2, NHL_C]], 'picked twice'),
+    ([[NHL_C, NHL_C + 1]], 'not on this team'),
+    ([], 'at least one'),
+])
+def test_refusals_write_nothing(pairs, fragment):
+    m = fresh(); d = m.d
+    before = bytes(d.db)
+    pv = ops.national.replace_preview(m, NATIONAL, pairs)
+    assert not pv['can_apply'] and any(fragment in e for e in pv['errors']), pv['errors']
+    with pytest.raises(ValueError, match=fragment):
+        ops.national.replace(m, NATIONAL, pairs)
+    assert bytes(d.db) == before
+
+
+def test_a_spot_sharing_its_link_is_refused():
+    m = fresh(); d = m.d
+    key = d.get(d.E, d.ef, NAT_C, 'XSWT')
+    d.put(d.E, d.ef, 22, 'XSWT', key)                      # a roster row on another team now uses the same link
+    d._maps = None
+    pv = ops.national.replace_preview(m, NATIONAL, [[NAT_C, NHL_C]])
+    assert any('shares its link' in e for e in pv['errors']), pv['errors']
+
+
+def test_club_teams_are_refused():
+    m = fresh()
+    with pytest.raises(ValueError, match='national, classic and PWHL'):
+        ops.national.replace_preview(m, 2, [[22, NHL_C]])
+
+
+def test_junior_rule():
+    class M:                                              # birth years by player id
+        class d:
+            years = {}
+            @classmethod
+            def player_get(cls, i, tag):
+                assert tag == 'qFnd'; return cls.years[i] - 1900
+    M.d.years = {i: 2006 + i % 3 for i in range(20)}
+    assert ops.national.is_junior(M, range(20))
+    M.d.years.update({i: 1995 for i in range(5)})          # a quarter of the team born before 2004
+    assert not ops.national.is_junior(M, range(20))
+    assert ops.national.BORN_FROM == ops.national.JUNIOR_YEAR - 20 == 2007
+
+
+# ---- real save (skipped without NHL27_TEST_SAVE)
+
+CANADA_JUNIORS = 343
+
+
+def _model(real_save):
+    import os
+    import model
+    model.SAVES = os.path.dirname(real_save)
+    return model.Model(os.path.basename(real_save))
+
+
+def test_real_save_world_juniors_teams_are_marked(real_save):
+    import leagueteams
+    m = _model(real_save)
+    juniors = [t for t in range(318, 382) if leagueteams.roster_for(m, t).get('junior')]
+    assert juniors == list(range(342, 352))                 # the ten World Juniors teams on the test slot
+    page = leagueteams.roster_for(m, CANADA_JUNIORS)
+    assert page['junior'] == {'year': 2027, 'born_from': 2007}
+    assert all(p['too_old'] == (p['born'] < 2007) for p in page['players'])
+    assert any(p['too_old'] for p in page['players'])
+    assert leagueteams.roster_for(m, 320).get('junior') is None   # the senior Team Canada is not junior
+
+
+def test_real_save_replace_on_canada_juniors_changes_one_link(real_save):
+    import leagueteams
+    m = _model(real_save); d = m.d
+    page = leagueteams.roster_for(m, CANADA_JUNIORS)
+    out = next(p for p in page['players'] if p['too_old'] and p['group'] == 'F')
+    on = {p['id'] for p in page['players']}
+    inn = next(i for i in range(d.P.n) if i not in on and m.names[i][1] and d.player_get(i, 'wBIz')
+               and ops.national.born(m, i) >= 2008 and m.summary(i)['pos'] in ('C', 'LW', 'RW')
+               and 1 <= d.player_get(i, 'dXSB') and not ops.national.replace_preview(m, CANADA_JUNIORS, [[out['id'], i]])['errors'])
+    clubs = (d.player_get(inn, 'dXSB'), d.player_get(out['id'], 'dXSB'))
+    before = bytes(d.db)
+    ops.national.replace(m, CANADA_JUNIORS, [[out['id'], inn]])
+    offs = _changed(before, bytes(d.db))
+    L = d.L
+    assert all(L.rec0 <= o < L.rec0 + L.cap * L.rs for o in offs)
+    assert len({(o - L.rec0) // L.rs for o in offs}) == 1
+    assert (d.player_get(inn, 'dXSB'), d.player_get(out['id'], 'dXSB')) == clubs
+    ids = {p['id'] for p in leagueteams.roster_for(m, CANADA_JUNIORS)['players']}
+    assert inn in ids and out['id'] not in ids
+    import lineup
+    assert lineup.read_lines(m, CANADA_JUNIORS - 1) is not None              # the lines still read cleanly

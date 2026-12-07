@@ -74,12 +74,13 @@ async function openInfoTeam(id){
   try{
     const r=await api('/api/team?n='+encodeURIComponent(id));   // ?n= is only used for non-NHL teams; the NHL page keeps /api/team/<tri>
     if(seq!==INFO_SEQ)return;
-    let h=`<h2 style="margin:12px 10px 0">${esc(r.name||t.name||('Team '+r.number))} <span class="sub">#${r.number} · ${esc(r.league_name)}</span>${r.line_editable?' <button id="linesBtn" style="font-size:12px;margin-left:10px" title="Open the line editor for this team (forward, defence, goalie lines, power play and penalty kill)">Edit lines</button>':''} <button id="tcmpBtn" style="font-size:12px;margin-left:10px" title="Add this team to the compare tray (pick 2 to 4 teams of this league, then press Compare)">Compare</button></h2>`;   // issue #10: line-editable leagues get the lines editor
+    let h=`<h2 style="margin:12px 10px 0">${esc(r.name||t.name||('Team '+r.number))} <span class="sub">#${r.number} · ${esc(r.league_name)}</span>${r.line_editable?' <button id="linesBtn" style="font-size:12px;margin-left:10px" title="Open the line editor for this team (forward, defence, goalie lines, power play and penalty kill)">Edit lines</button>':''}${r.can_replace?' <button id="replBtn" style="font-size:12px;margin-left:6px" title="Take players off this team and put others on, without changing anyone&#39;s club">Replace players</button>':''} <button id="tcmpBtn" style="font-size:12px;margin-left:10px" title="Add this team to the compare tray (pick 2 to 4 teams of this league, then press Compare)">Compare</button></h2>`;   // issue #10: line-editable leagues get the lines editor
     // the roster health issues (issue #12): same ⚠ list as the NHL page; the
     // page has no Fix-lines button, but the line-editable leagues (issue #10)
     // get an Edit lines button in the header
     if(r.issues.length)h+='<div class="issues" style="margin:8px 10px">'+r.issues.map(x=>'<div>⚠ '+esc(x)+'</div>').join('')+'</div>';
     if(r.notes&&r.notes.length)h+='<div class="tnote" style="margin:8px 10px">'+r.notes.map(x=>'<div>'+esc(x)+'</div>').join('')+'</div>';   // issue 19 follow-up: shared-row pages say where the roster comes from
+    if(r.junior){const old=r.players.filter(p=>p.too_old).length;h+='<div class="tnote" style="margin:8px 10px">World Juniors team: '+(old?old+' player'+(old===1?' is':'s are')+' born before '+r.junior.born_from+', so too old for '+r.junior.year+'. Use <b>Replace players</b> to bring in younger ones.':'everyone can play in '+r.junior.year+'.')+'</div>'}   // issue 23
     if(r.players.length===0&&r.not_dressable.length===0){
       h+='<div class="hint" style="margin:8px 10px">No players on this team.</div>';
     }else{
@@ -92,11 +93,12 @@ async function openInfoTeam(id){
         h+='<div class="hint" style="margin:8px 10px">Lines for this league are read-only here: '+(lg&&!lg.playable?"the game cannot use this league, so it has no usable lines.":"the tool can't edit this league's lines.")+'</div>';
       }
       for(const g of ['F','D','G']){const L=r.players.filter(p=>p.group===g);const d=L.filter(p=>p.dressed).length;
-        h+=`<div class="grp"><span>${G[g]}</span><span>${d} dressed of ${L.length}</span></div>`+L.map(p=>`<div class="prow${p.dressed?'':' off'}" data-id="${p.id}"><span class="dr" title="${p.dressed?'dressed':'not dressed (scratched)'}">${p.dressed?'●':'○'}</span><div>${esc(p.first)} ${esc(p.last)}${r.from_rows&&p.club?' ('+esc(p.club)+')':''}${p.edited?' <span class="dot">●</span>':''}${XF.chips(p)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('')}
+        h+=`<div class="grp"><span>${G[g]}</span><span>${d} dressed of ${L.length}</span></div>`+L.map(p=>`<div class="prow${p.dressed?'':' off'}" data-id="${p.id}"><span class="dr" title="${p.dressed?'dressed':'not dressed (scratched)'}">${p.dressed?'●':'○'}</span><div>${esc(p.first)} ${esc(p.last)}${r.from_rows&&p.club?' ('+esc(p.club)+')':''}${p.too_old?' <span class="tag LOW" title="born '+p.born+': too old for the '+r.junior.year+' World Juniors">too old for '+r.junior.year+'</span>':''}${p.edited?' <span class="dot">●</span>':''}${XF.chips(p)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('')}
       if(r.not_dressable.length)h+='<div class="grp"><span>On the team but without a roster row (cannot be dressed)</span></div>'+r.not_dressable.map(p=>`<div class="prow off" data-id="${p.id}"><span>–</span><div>${esc(p.first)} ${esc(p.last)}${XF.chips(p)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('');
     }
     $('#teamDetail').innerHTML=h;
     if($('#linesBtn'))$('#linesBtn').onclick=()=>openLines(r.number,r.name||t.name);   // issue #10: the lines editor takes a team number
+    if($('#replBtn'))$('#replBtn').onclick=()=>openReplace(r,id);   // issue 23
     document.querySelectorAll('.prow').forEach(el=>el.onclick=()=>{showTab('P');select(+el.dataset.id)})
   }catch(e){if(seq===INFO_SEQ)$('#teamDetail').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
 }
@@ -137,4 +139,30 @@ async function giveSpot(pid,t){
     try{const p=await api('/api/rosterspot',{id:pid,down});if(down!==+i.value)return;$('#nrPv').innerHTML=(p.ok?'':'<span style="color:var(--bad)">')+esc(p.message)+(p.ok?'':'</span>');$('#nrGo').disabled=!p.ok}
     catch(e){$('#nrPv').innerHTML='<span style="color:var(--bad)">'+esc(e.message)+'</span>'}});
   $('#nrGo').onclick=async()=>{closeModal();try{opDone(await api('/api/rosterspot',{id:pid,down,apply:true}));openTeam(t)}catch(e){say(e.message,'err')}};
+}
+
+// Replace players on a national / classic / PWHL team (issue 23): each change re-points one of the team's roster
+// spots at another player, who takes over its line spots, dressed state and number; both players keep their clubs.
+function openReplace(r,teamKey){
+  const year=r.junior?r.junior.year:null;
+  const opts=r.players.slice().sort((a,b)=>(b.too_old?1:0)-(a.too_old?1:0)).map(p=>`<option value="${p.id}" data-g="${p.group}">${esc(p.first+' '+p.last)} (${esc(p.pos)}${p.club?', '+esc(p.club):''}${p.too_old?', born '+p.born+', too old for '+year:''})</option>`).join('');
+  const pairHtml=()=>`<div class="rpair" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0"><label>Take off<br><select class="rout" style="width:100%"><option value="">— pick a player —</option>${opts}</select></label><label>Put on<br><input class="rq" placeholder="Type a name to search" autocomplete="off" style="width:100%"><select class="rin" style="width:100%"><option value="">— search above —</option></select></label></div>`;
+  modal(`<h3 style="margin-top:0">Replace players on ${esc(r.name)}</h3><div class="sub">The new player takes the old one's spot on this team: his lines, whether he dresses, and his number. Both players stay on their own clubs.${r.junior?' Players born before '+r.junior.born_from+' are too old for the '+year+' World Juniors; they are listed first.':''}</div><div id="rpairs">${pairHtml()}</div><button id="radd" style="font-size:12px">Add another change</button><div id="rprev" style="margin-top:10px"></div><div class="bar"><button class="primary" id="rgo" disabled title="Make the changes shown in the preview">Apply</button><button id="rpv" title="Check the changes before making them">Preview</button><button id="mc">Cancel</button></div>`);
+  const wire=el=>{const q=el.querySelector('.rq'),sel=el.querySelector('.rin');let tm=null;
+    q.oninput=()=>{clearTimeout(tm);tm=setTimeout(async()=>{const v=q.value.trim();if(v.length<2)return;
+      try{const res=await api('/api/players?'+new URLSearchParams({q:v,lvl:'all',limit:50,sort:'ovr',dir:'desc'}));
+        const o=el.querySelector('.rout'),g=o.selectedOptions[0]&&o.selectedOptions[0].dataset.g;   // only players of the same kind as the one coming off
+        const grp=x=>x==='G'?'G':(x==='LD'||x==='RD'?'D':'F');
+        const rows=(res.players||[]).filter(p=>!g||grp(p.pos)===g);
+        sel.innerHTML=rows.length?'<option value="">— pick one of '+rows.length+' —</option>'+rows.map(p=>`<option value="${p.id}">${esc(p.first+' '+p.last)} (${esc(p.pos)}, ${esc(p.club||p.team||'free agent')}, age ${p.age})</option>`).join(''):'<option value="">no player found'+(g?' of that kind':'')+'</option>';$('#rgo').disabled=true}
+      catch(e){say(e.message,'err')}},250)}};
+  document.querySelectorAll('.rpair').forEach(wire);
+  $('#rpairs').addEventListener('change',()=>{$('#rgo').disabled=true});
+  $('#radd').onclick=()=>{const w=document.createElement('div');w.innerHTML=pairHtml();const el=w.firstElementChild;$('#rpairs').appendChild(el);wire(el);$('#rgo').disabled=true};
+  const pairs=()=>[...document.querySelectorAll('.rpair')].map(el=>[el.querySelector('.rout').value,el.querySelector('.rin').value]).filter(p=>p[0]&&p[1]).map(p=>[+p[0],+p[1]]);
+  $('#rpv').onclick=async()=>{try{const pv=await api('/api/national/replace',{team:r.number,pairs:pairs()});
+    $('#rprev').innerHTML=(pv.swaps.map(s=>`<div>✔ <b>${esc(s.in.name)}</b> (${esc(s.in.club)}, born ${s.in.born}) in for <b>${esc(s.out.name)}</b> (${esc(s.out.club)}, born ${s.out.born}) · #${s.number}${s.dressed?' · dressed':''}</div>`).join('')+pv.errors.map(e=>`<div style="color:var(--bad)">⚠ ${esc(e)}</div>`).join(''))||'<div class="hint">Pick a player to take off and one to put on.</div>';
+    $('#rgo').disabled=!pv.can_apply}catch(e){say(e.message,'err')}};
+  $('#rgo').onclick=async()=>{try{const res=await api('/api/national/replace',{team:r.number,pairs:pairs(),apply:true});setStatus(res);closeModal();say(res.message+' (not saved yet)');openInfoTeam(teamKey)}catch(e){say(e.message,'err')}};
+  $('#mc').onclick=closeModal;
 }

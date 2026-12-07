@@ -124,6 +124,14 @@ def _shared_roster(model, lg, number, t0, rules, on, slots):
             row_of.setdefault(r, []).append(s)
     order = {'F': 0, 'D': 1, 'G': 2}
     players.sort(key=lambda s: (order[s['group']], not s['dressed'], -s.get('ovr', 0)))
+    junior = None
+    if lg.key == 'national':
+        from ops import national    # issue 23: a World Juniors team marks the players too old for the next one
+        if national.is_junior(model, [s['id'] for s in players]):
+            junior = {'year': national.JUNIOR_YEAR, 'born_from': national.BORN_FROM}
+            for s in players:
+                s['born'] = national.born(model, s['id'])
+                s['too_old'] = s['born'] < national.BORN_FROM
     dsk = dg = 0
     for es in row_of.values():            # dressed counts per row, not per entry
         if es[0]['dressed']:
@@ -139,6 +147,7 @@ def _shared_roster(model, lg, number, t0, rules, on, slots):
     return {'team': str(number), 'players': players, 'not_dressable': [],
             'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues, 'info_only': True,
             'line_editable': lines_editable(lg), 'from_rows': True,   # issue 22: lines editable from the rows
+            'junior': junior, 'can_replace': True,                     # issue 23: Replace players on this team
             'notes': ["The roster is read from the team's roster rows; each player's club is shown in brackets."]}
 
 
