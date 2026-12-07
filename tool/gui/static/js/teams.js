@@ -149,7 +149,7 @@ function openReplace(r,teamKey){
   // "Put on" is an open list (size=6), so the search results are visible and one click picks a player.
   const pairHtml=()=>`<div class="rpair" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0"><label>Take off<br><select class="rout" style="width:100%"><option value="">— pick a player —</option>${opts}</select></label><label>Put on<br><input class="rq" placeholder="Type a name to search" autocomplete="off" style="width:100%"><select class="rin" size="6" style="width:100%;margin-top:4px"><option value="" disabled>Type at least 2 letters above</option></select></label></div>`;
   modal(`<h3 style="margin-top:0">Replace players on ${esc(r.name)}</h3><div class="sub">The new player takes the old one's spot on this team: his lines, whether he dresses, and his number. Both players stay on their own clubs.${r.junior?' Players born before '+r.junior.born_from+' are too old for the '+year+' World Juniors; they are listed first.':''}</div><div id="rpairs">${pairHtml()}</div><button id="radd" style="font-size:12px">Add another change</button><div id="rprev" style="margin-top:10px"><div class="hint">Pick a player to take off, then search for one to put on.</div></div><div class="bar"><button class="primary" id="rgo" title="Make the changes (checked first)">Apply</button><button id="mc">Cancel</button></div>`);
-  const show=pv=>{$('#rprev').innerHTML=(pv.swaps.map(s=>`<div>✔ <b>${esc(s.in.name)}</b> (${esc(s.in.club)}, born ${s.in.born}) in for <b>${esc(s.out.name)}</b> (${esc(s.out.club)}, born ${s.out.born}) · #${s.number}${s.dressed?' · dressed':''}</div>`).join('')+pv.errors.map(e=>`<div style="color:var(--bad)">⚠ ${esc(e)}</div>`).join(''))||'<div class="hint">Pick a player to take off and one to put on.</div>'};
+  const show=pv=>{$('#rprev').innerHTML=(pv.swaps.map(s=>`<div>✔ <b>${esc(s.in.name)}</b> (${esc(s.in.club)}, born ${s.in.born}) in for <b>${esc(s.out.name)}</b> (${esc(s.out.club)}, born ${s.out.born}) · #${s.number}${s.dressed?' · dressed':''}</div>`).join('')+pv.errors.map(e=>`<div style="color:var(--bad)">⚠ ${esc(e)}</div>`).join('')+(pv.warnings||[]).map(e=>`<div style="color:var(--warn)">⚠ ${esc(e)}</div>`).join(''))||'<div class="hint">Pick a player to take off and one to put on.</div>'};
   const fail=e=>{$('#rprev').innerHTML='<div style="color:var(--bad)">⚠ '+esc(e.message)+'</div>'};
   const pairs=()=>[...document.querySelectorAll('.rpair')].map(el=>[el.querySelector('.rout').value,el.querySelector('.rin').value]).filter(p=>p[0]&&p[1]).map(p=>[+p[0],+p[1]]);
   let last=null,seq=0;   // the newest preview, keyed by the picks it checked
@@ -163,7 +163,12 @@ function openReplace(r,teamKey){
         const o=el.querySelector('.rout'),g=o.selectedOptions[0]&&o.selectedOptions[0].dataset.g;   // only players of the same kind as the one coming off
         const grp=x=>x==='G'?'G':(x==='LD'||x==='RD'?'D':'F');
         const rows=(res.players||[]).filter(p=>!g||grp(p.pos)===g);
-        sel.innerHTML=rows.length?rows.map(p=>`<option value="${p.id}">${esc(p.first+' '+p.last)} (${esc(p.pos)}, ${esc(p.club||p.team||'free agent')}, age ${p.age})</option>`).join(''):'<option value="" disabled>No player found'+(g?' of that kind':'')+'</option>';
+        // national teams: each player's country; players of another country are listed last and can't be picked
+        let fit={players:{}};if(rows.length&&r.league==='national')try{fit=await api('/api/national/fit',{team:r.number,ids:rows.map(p=>p.id)})}catch(e){}
+        const F=p=>fit.players[p.id]||{};
+        rows.sort((a,b)=>(F(a).fits===false?1:0)-(F(b).fits===false?1:0));
+        const note=p=>{const f=F(p);return f.fits===false?' · '+esc(f.country)+', not '+esc(fit.team_country):f.country?' · '+esc(f.country):(fit.team_country?' · country unclear':'')};
+        sel.innerHTML=rows.length?rows.map(p=>`<option value="${p.id}"${F(p).fits===false?' disabled':''}>${esc(p.first+' '+p.last)} (${esc(p.pos)}, ${esc(p.club||p.team||'free agent')}, age ${p.age})${note(p)}</option>`).join(''):'<option value="" disabled>No player found'+(g?' of that kind':'')+'</option>';
         preview()}
       catch(e){fail(e)}},250)}};
   document.querySelectorAll('.rpair').forEach(wire);

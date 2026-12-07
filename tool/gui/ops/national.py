@@ -11,8 +11,14 @@ Refused, with the reason, rather than guessed: a row whose key is used by anothe
 exactly one link record, a new player who is already on the team, who shares his game id with another player, who
 has no game id, or who is not the same kind of player (forward / defence / goalie), and the same player picked twice.
 On a national team, a player who already holds a spot on another country's national team (any team in the national
-band with a different name: senior, junior or women's) is refused too; the save's own country field is not decoded,
-so a player without any national spot is not checked.
+band with a different name: senior, junior or women's) is refused too.
+
+Nationality: the player field Lelh (measured on a test slot: on every national team all players share one value, a
+different one per country; Canada 0, USA 14, Sweden 69, ...). QvxI is the birthplace (Canadian provinces 0-13, US
+states 14-63, then the same country codes; 127 = not known). A team's country is the value most of its players share.
+A new player of another nationality is refused. 0 (Canada) is also what a player can carry when nobody set it, so a 0
+counts as Canadian only when the birthplace agrees (a province, or not known); otherwise his country is "unclear" and
+the change is allowed with a warning.
 
 Junior teams (the World Juniors block, 342-351 on a test slot) are recognised from their players' birth years, and
 their pages mark the players who are too old for the next tournament (JUNIOR_YEAR).
@@ -25,6 +31,11 @@ from .common import G_, _label, _mark
 JUNIOR_YEAR = 2027                 # the World Juniors these rosters are for: players born in JUNIOR_YEAR - 20 or later
 BORN_FROM = JUNIOR_YEAR - 20       # 2007
 JUNIOR_SHARE = 0.9                 # a team is a junior team when this share of its players was born in 2004 or later
+NAT_TAG, BIRTH_TAG = 'Lelh', 'QvxI'  # nationality and birthplace (see the module notes)
+CANADA = 0
+CANADIAN_BIRTH = range(0, 14)      # the provinces and territories
+UNKNOWN_BIRTH = 127
+TEAM_SHARE = 0.6                   # a team has a country when this share of its players have the same nationality
 JUNIOR_BORN = 2004                 # measured: the ten World Juniors teams are 100%, every other national team <= 40%
 
 
@@ -36,6 +47,73 @@ def is_junior(m, ids):
     """True for a junior national team: JUNIOR_SHARE or more of its players born in JUNIOR_BORN or later."""
     ids = list(ids)
     return bool(ids) and sum(1 for i in ids if born(m, i) >= JUNIOR_BORN) / len(ids) >= JUNIOR_SHARE
+
+
+def nationality(m, i):
+    """The player's nationality code, or None when it is unclear: a 0 (Canada) whose birthplace is not Canadian,
+    or a save without the field."""
+    if NAT_TAG not in m.d.pf or BIRTH_TAG not in m.d.pf:
+        return None
+    v = m.d.player_get(i, NAT_TAG)
+    if v == CANADA:
+        b = m.d.player_get(i, BIRTH_TAG)
+        if b not in CANADIAN_BIRTH and b != UNKNOWN_BIRTH:
+            return None
+    return v
+
+
+def _national_rows(m):
+    """{national team number: [player ids on its rows]}, in one pass over the roster rows."""
+    d = m.d; E = d.E
+    k2w, w2p = leagueteams._row_players(d)
+    out = {}
+    for r in range(E.n):
+        if d.get(E, d.ef, r, 'toWX') <= 0:
+            continue
+        t = d.get(E, d.ef, r, 'dXSB') + 1
+        lg = leagues.league_of(t)
+        if lg is None or lg.key != 'national':
+            continue
+        w = k2w.get(d.get(E, d.ef, r, 'XSWT'))
+        out.setdefault(t, []).extend(w2p.get(w, ()) if w else ())
+    return out
+
+
+def _team_code(m, ids):
+    """The nationality most of these players share (TEAM_SHARE or more of them), else None."""
+    codes = [c for c in (nationality(m, i) for i in ids) if c is not None]
+    if not codes:
+        return None
+    c = max(set(codes), key=codes.count)
+    return c if codes.count(c) / len(codes) >= TEAM_SHARE else None
+
+
+def _code_names(m, nat):
+    """{nationality code: country name}, from the national teams that have a country."""
+    out = {}
+    for t, ids in sorted(nat.items()):
+        c = _team_code(m, ids)
+        if c is not None:
+            out.setdefault(c, m.club_name(t))
+    return out
+
+
+def fit(m, number, ids):
+    """For the Replace dialog's search list: each player's country and whether he can play for this team
+    (True / False, or None when his country is unclear or the team has none)."""
+    lg = leagues.league_of(number)
+    ids = [i for i in ids if 0 <= i < m.d.P.n]
+    if lg is None or lg.key != 'national':
+        return {'team_country': None, 'players': {str(i): {'country': None, 'fits': None} for i in ids}}
+    nat = _national_rows(m)
+    names = _code_names(m, nat)
+    tc = _team_code(m, nat.get(number, []))
+    out = {}
+    for i in ids:
+        c = nationality(m, i)
+        out[str(i)] = {'country': names.get(c, 'another country') if c is not None else None,
+                       'fits': None if c is None or tc is None else c == tc}
+    return {'team_country': names.get(tc) if tc is not None else None, 'players': out}
 
 
 def _team(number):
@@ -59,28 +137,16 @@ def _rows(m, t0):
     return out
 
 
-def _countries(m, number):
-    """{player id: set of national team names he holds a spot on}, leaving out every team named like this one
-    (Canada's senior, junior and women's teams all count as Canada)."""
-    d = m.d; E = d.E
-    k2w, w2p = leagueteams._row_players(d)
+def _abroad(m, number, nat):
+    """{player id: names of the other countries whose national teams he is on} (teams named like this one count as
+    this country: Canada's senior, junior and women's teams are all Canada)."""
     own = m.club_name(number)
-    names = {}
     out = {}
-    for r in range(E.n):
-        if d.get(E, d.ef, r, 'toWX') <= 0:
-            continue
-        t0 = d.get(E, d.ef, r, 'dXSB')
-        lg = leagues.league_of(t0 + 1)
-        if lg is None or lg.key != 'national':
-            continue
-        if t0 not in names:
-            names[t0] = m.club_name(t0 + 1)
-        if names[t0] == own:
-            continue
-        w = k2w.get(d.get(E, d.ef, r, 'XSWT'))
-        for p in (w2p.get(w, ()) if w else ()):
-            out.setdefault(p, set()).add(names[t0])
+    for t, ids in nat.items():
+        name = m.club_name(t)
+        if name != own:
+            for p in ids:
+                out.setdefault(p, set()).add(name)
     return out
 
 
@@ -93,13 +159,19 @@ def _links(m, key):
 
 
 def _plan(m, number, pairs):
-    """Check every (out, in) pair. -> (t0, lg, [(row, link record, out, in)], [error strings])."""
+    """Check every (out, in) pair. -> (t0, lg, [(row, link record, out, in)], [error strings], [warnings])."""
     t0, lg = _team(number)
     d = m.d
     rows = _rows(m, t0)
     on_team = {p for _, _, ps in rows for p in ps}
-    abroad = _countries(m, number) if lg.key == 'national' else {}
-    plan, errors, seen_out, seen_in = [], [], set(), set()
+    abroad, tcode, names = {}, None, {}
+    if lg.key == 'national':
+        nat = _national_rows(m)
+        abroad = _abroad(m, number, nat)
+        tcode = _team_code(m, on_team)
+        names = _code_names(m, nat)
+    team = m.club_name(number)
+    plan, errors, warnings, seen_out, seen_in = [], [], [], set(), set()
     if not pairs:
         errors.append('pick at least one player to take off and one to put on')
     for pair in pairs:
@@ -130,12 +202,20 @@ def _plan(m, number, pairs):
             errors.append('%s: %s is already on this team' % (who, _label(m, inn))); continue
         if inn in abroad:
             errors.append('%s: %s already plays for %s, so he cannot play for %s' % (
-                who, _label(m, inn), ' and '.join(sorted(abroad[inn])), m.club_name(number))); continue
+                who, _label(m, inn), ' and '.join(sorted(abroad[inn])), team)); continue
+        if tcode is not None:
+            c = nationality(m, inn)
+            if c is None:
+                warnings.append("%s: %s's country is unclear in the save (Canadian, but born outside Canada); "
+                                "make sure he can play for %s" % (who, _label(m, inn), team))
+            elif c != tcode:
+                errors.append('%s: %s is from %s, so he cannot play for %s' % (
+                    who, _label(m, inn), names.get(c, 'another country'), team)); continue
         if G_(m.summary(out)['pos']) != G_(m.summary(inn)['pos']):
             errors.append('%s: replace a forward with a forward, a defenceman with a defenceman and a goalie with '
                           'a goalie' % who); continue
         plan.append((r, recs[0], out, inn))
-    return t0, lg, plan, errors
+    return t0, lg, plan, errors, warnings
 
 
 def _entry(m, i):
@@ -147,14 +227,14 @@ def _entry(m, i):
 
 def replace_preview(m, number, pairs):
     """What replace() would do, without writing: the swaps, each player's club, and every problem."""
-    t0, lg, plan, errors = _plan(m, number, pairs)
+    t0, lg, plan, errors, warnings = _plan(m, number, pairs)
     swaps = []
     d = m.d; on = lineup.Team(m, t0).on
     for r, z, out, inn in plan:
         swaps.append({'out': _entry(m, out), 'in': _entry(m, inn),
                       'dressed': bool(d.get(d.E, d.ef, r, on)),
                       'number': d.get(d.E, d.ef, r, 'sVRt')})
-    return {'team': number, 'name': m.club_name(number), 'league': lg.key, 'swaps': swaps, 'errors': errors,
+    return {'team': number, 'name': m.club_name(number), 'league': lg.key, 'swaps': swaps, 'errors': errors, 'warnings': warnings,
             'can_apply': bool(swaps) and not errors}
 
 
@@ -162,7 +242,7 @@ def replace(m, number, pairs):
     """Re-point each (out, in) pair's roster row on this team at the new player. All pairs are checked first; any
     problem refuses the whole change. Afterwards every row must name its new player; on any failure every write is
     put back. Nothing else is written: no club, no other roster row, no line spot."""
-    t0, lg, plan, errors = _plan(m, number, pairs)
+    t0, lg, plan, errors, _ = _plan(m, number, pairs)
     if errors:
         raise ValueError('; '.join(errors))
     d = m.d

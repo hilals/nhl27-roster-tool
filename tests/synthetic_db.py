@@ -66,6 +66,8 @@ def _specs(teams=TEAMS):
                           # the name bytes 51-100); all zero by default, per-player values
                           # set in make_synthetic_db below
                           ('qFnd', 64, 16), ('gkKW', 96, 4),
+                          # issue 23: nationality and birthplace (national-team checks), in the free bits 80-95
+                          ('Lelh', 80, 8), ('QvxI', 88, 8),
                           ('YKzW', 112, 8), ('tTfW', 120, 8),
                           ('ccjU', 128, 8), ('vgWu', 136, 8),
                           # name strings (type 0) at the older layout's byte offsets 51 / 76;

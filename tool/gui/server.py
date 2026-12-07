@@ -626,6 +626,9 @@ class H(BaseHTTPRequestHandler):
                     ids = [int(x) for p in pairs for x in p]
                     msg = jop(need(), 'move', lambda: ops.national.replace(need(), team, pairs), players=ids)
                     return self.send(200, {'message': msg, **status()})
+                if u.path == '/api/national/fit':
+                    # issue 23: {team, ids} -> each player's country and whether he can play for that national team
+                    return self.send(200, ops.national.fit(need(), int(b['team']), [int(x) for x in (b.get('ids') or [])][:100]))
 
                 if u.path == '/api/autofix':
                     r = jop(need(), 'fix', lambda: ops.autofix(need(), b.get('team') or None), label='fix lines')

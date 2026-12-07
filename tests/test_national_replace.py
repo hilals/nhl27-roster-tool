@@ -21,7 +21,9 @@ NAT_C, NAT_C2, NAT_G = 44, 45, 62   # the national block's players: ids 44-65, s
 
 
 @pytest.fixture(autouse=True)
-def _national_200(monkeypatch):
+def _national_200(monkeypatch, request):
+    if 'real_save' in request.fixturenames:              # on a real save team 200 is a club (Lukko)
+        return
     real = leagues.league_of
     monkeypatch.setattr(leagues, 'league_of', lambda n: leagues.LEAGUES['national'] if n == NATIONAL else real(n))
 
@@ -118,6 +120,62 @@ def test_the_same_country_another_age_group_is_allowed(monkeypatch):
     assert pv['can_apply'], pv['errors']
 
 
+def _nat(d, ids, code, birth):
+    for i in ids:
+        d.player_put(i, 'Lelh', code); d.player_put(i, 'QvxI', birth)
+
+
+def _canada():
+    """The national block as Team Canada (nationality 0, born in Ontario, code 9)."""
+    m = fresh(); _nat(m.d, range(44, 66), 0, 9)
+    return m
+
+
+def test_a_player_of_another_nationality_is_refused():
+    m = _canada(); d = m.d
+    _nat(d, [NHL_C], 69, 69)                                                      # a Swede with no national spot
+    before = bytes(d.db)
+    pv = ops.national.replace_preview(m, NATIONAL, [[NAT_C, NHL_C]])
+    assert not pv['can_apply'] and any('is from another country' in e for e in pv['errors']), pv['errors']
+    with pytest.raises(ValueError, match='is from'):
+        ops.national.replace(m, NATIONAL, [[NAT_C, NHL_C]])
+    assert bytes(d.db) == before
+
+
+@pytest.mark.parametrize('birth', [9, 127])                                     # an Ontario birthplace, or not known
+def test_a_canadian_fits_canada(birth):
+    m = _canada(); _nat(m.d, [NHL_C], 0, birth)
+    pv = ops.national.replace_preview(m, NATIONAL, [[NAT_C, NHL_C]])
+    assert pv['can_apply'] and pv['warnings'] == [], pv
+
+
+def test_a_zero_born_abroad_is_unclear_and_only_warned():
+    m = _canada(); _nat(m.d, [NHL_C], 0, 69)                                      # "Canadian", born in Sweden
+    pv = ops.national.replace_preview(m, NATIONAL, [[NAT_C, NHL_C]])
+    assert pv['can_apply'] and pv['errors'] == []
+    assert any('country is unclear' in w for w in pv['warnings']), pv['warnings']
+    ops.national.replace(m, NATIONAL, [[NAT_C, NHL_C]])                          # a warning does not block
+
+
+def test_a_team_without_a_clear_country_checks_nobody():
+    m = fresh(); d = m.d
+    for n, i in enumerate(range(44, 66)):
+        _nat(d, [i], 66 + n % 4, 66 + n % 4)                                      # four nationalities, none at 60%
+    _nat(d, [NHL_C], 69, 69)
+    assert ops.national.replace_preview(m, NATIONAL, [[NAT_C, NHL_C]])['can_apply']
+
+
+def test_fit_marks_the_search_results():
+    m = _canada(); d = m.d
+    _nat(d, [NHL_C], 69, 69); _nat(d, [NHL_C + 1], 0, 9); _nat(d, [NHL_C + 2], 0, 69)
+    f = ops.national.fit(m, NATIONAL, [NHL_C, NHL_C + 1, NHL_C + 2])
+    p = f['players']
+    assert p[str(NHL_C)]['fits'] is False
+    assert p[str(NHL_C + 1)]['fits'] is True
+    assert p[str(NHL_C + 2)] == {'country': None, 'fits': None}
+    assert ops.national.fit(m, 2, [NHL_C])['players'][str(NHL_C)]['fits'] is None   # a club team checks nothing
+
+
 def test_club_teams_are_refused():
     m = fresh()
     with pytest.raises(ValueError, match='national, classic and PWHL'):
@@ -174,6 +232,22 @@ def test_real_save_a_swede_cannot_join_canada(real_save):
                     if p['group'] == 'F' and p['id'] not in junior)
     pv = ops.national.replace_preview(m, CANADA_JUNIORS, [[out['id'], canadian['id']]])
     assert not any('already plays for' in e for e in pv['errors']), pv['errors']   # senior Canada counts as Canada
+
+
+def test_real_save_nationality(real_save):
+    import leagueteams
+    m = _model(real_save); d = m.d
+    nat = ops.national._national_rows(m)
+    names = ops.national._code_names(m, nat)
+    assert names[0] == 'Canada' and names[14] == 'USA' and names[69] == 'Sweden' and names[67] == 'Finland'
+    out = next(p for p in leagueteams.roster_for(m, CANADA_JUNIORS)['players'] if p['group'] == 'F')
+    on_national = {i for ids in nat.values() for i in ids}
+    swede = next(i for i in range(d.P.n) if m.names[i][1] and i not in on_national and d.player_get(i, 'Lelh') == 69
+                 and m.summary(i)['pos'] in ('C', 'LW', 'RW') and d.player_get(i, 'wBIz'))
+    pv = ops.national.replace_preview(m, CANADA_JUNIORS, [[out['id'], swede]])
+    assert any('is from Sweden, so he cannot play for Canada' in e for e in pv['errors']), pv['errors']
+    f = ops.national.fit(m, CANADA_JUNIORS, [swede])
+    assert f['team_country'] == 'Canada' and f['players'][str(swede)] == {'country': 'Sweden', 'fits': False}
 
 
 def test_real_save_replace_on_canada_juniors_changes_one_link(real_save):
