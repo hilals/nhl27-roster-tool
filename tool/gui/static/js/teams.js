@@ -89,7 +89,7 @@ async function openInfoTeam(id){
         :`<div class="sub" style="margin:0 10px">${r.not_dressable.length} player${r.not_dressable.length===1?'':'s'} on the team, but ${r.not_dressable.length===1?'he has no roster row, so he cannot':'none has a roster row, so none of them can'} be dressed</div>`;
       if(!r.line_editable){   // issue #10: read-only leagues explain why their lines cannot be edited here
         const lg=LEAGUES.find(l=>l.key===r.league);
-        h+='<div class="hint" style="margin:8px 10px">Lines for this league are read-only here: '+(lg&&!lg.playable?"the game cannot use this league, so it has no usable lines.":"its roster rows are shared with other teams' players, so the tool cannot re-deal them (issue #51).")+'</div>';
+        h+='<div class="hint" style="margin:8px 10px">Lines for this league are read-only here: '+(lg&&!lg.playable?"the game cannot use this league, so it has no usable lines.":"the tool can't edit this league's lines.")+'</div>';
       }
       for(const g of ['F','D','G']){const L=r.players.filter(p=>p.group===g);const d=L.filter(p=>p.dressed).length;
         h+=`<div class="grp"><span>${G[g]}</span><span>${d} dressed of ${L.length}</span></div>`+L.map(p=>`<div class="prow${p.dressed?'':' off'}" data-id="${p.id}"><span class="dr" title="${p.dressed?'dressed':'not dressed (scratched)'}">${p.dressed?'●':'○'}</span><div>${esc(p.first)} ${esc(p.last)}${r.from_rows&&p.club?' ('+esc(p.club)+')':''}${p.edited?' <span class="dot">●</span>':''}${XF.chips(p)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('')}

@@ -79,6 +79,11 @@ class League:
     playable: bool
     notes: str
     roster_rules: RosterRules | None = None  # per-league health rules (issue #12); None = no rules, info only
+    # issue 22: lines can be edited although the league has no roster rules. Its roster rows hold players of other
+    # clubs (a national team's rows point at NHL players), so the lines editor reads each slot's player from the row,
+    # not from the player's club. No roster rules on purpose: the offseason wizard, Check all lines and Repair lines
+    # keep leaving these teams alone.
+    lines_from_rows: bool = False
 
     def has(self, number: int) -> bool:
         return any(lo <= number <= hi for lo, hi in self.team_numbers)
@@ -186,6 +191,7 @@ LEAGUES: dict[str, League] = {
         notes=("NHL 27: club legends 279-311 (current NHL club names + Hartford + Minnesota + "
                "Quebec) and the all-time teams 312-315 (East / West / All-Star / Grit, nearly "
                "empty). The old 269-278 shells stay 'unknown'."),
+        lines_from_rows=True,
     ),
     "national": League(
         key="national", name="National teams", team_numbers=((318, 381),), tier=None, playable=True,
@@ -193,12 +199,14 @@ LEAGUES: dict[str, League] = {
                "numbers. No All-Time and no PWHL city is inside this band (the old table "
                "mixed them in). The game's international players hold a roster row here at "
                "the same time as their club row."),
+        lines_from_rows=True,
     ),
     "pwhl": League(
         key="pwhl", name="PWHL", team_numbers=((382, 393),), tier=None, playable=True,
-        notes=("NHL 27: a new league (issue 19), info-only like the national teams - no roster "
-               "rules. 12 clubs named by city: Minnesota, Montreal, New York, Ottawa, Toronto, "
+        notes=("NHL 27: a new league (issue 19), no roster rules; lines editable from the rows "
+               "(issue 22). 12 clubs named by city: Minnesota, Montreal, New York, Ottawa, Toronto, "
                "Vancouver, Seattle, Boston, Detroit, Las Vegas, Hamilton, San Jose."),
+        lines_from_rows=True,
     ),
     "chel": League(
         key="chel", name="World of CHEL", team_numbers=((397, 400),), tier=None, playable=False,
@@ -335,3 +343,9 @@ def team0_of(number: int) -> int:
 def number_of(team0: int) -> int:
     """0-based team0 index -> team number (dXSB)."""
     return team0 + 1
+
+
+def lines_editable(lg):
+    """True when the lines editor may open and write this league's teams (issue 22): a league with roster rules
+    (the club leagues), or one whose lines are read from the roster rows (classic, national, PWHL)."""
+    return lg is not None and lg.playable and (lg.roster_rules is not None or lg.lines_from_rows)

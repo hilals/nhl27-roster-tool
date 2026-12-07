@@ -262,8 +262,7 @@ def test_read_only_leagues_are_rejected():
     m = fresh()
     d = m.d
     orig = bytes(d.db)
-    for number, frag in ((33, 'no league'), (397, 'game cannot use'),
-                         (285, "shared with other teams' players")):
+    for number, frag in ((33, 'no league'), (397, 'game cannot use')):
         with pytest.raises(ValueError, match=frag):
             ops.lines_state(m, number)
         F = list(range(1, 13)); D = list(range(13, 19)); G = [19, 20]
@@ -329,6 +328,8 @@ def test_lines_routes_for_any_league(srv):
     assert code == 200 and r['pending'] == 0 and bytes(d.db) == orig
     code, body = req(srv, '/api/lines/33')
     assert code == 400 and 'no league' in body['error'], (code, body)
+    # issue 22: a classic team (lines read from its rows) is accepted, but this synthetic team has no
+    # readable line spots and no players on its rows, so the write is refused without the statistical fallback
     code, body = req(srv, '/api/lines/285', {'F': F, 'D': D, 'G': G})
-    assert code == 400 and "shared with other teams' players" in body['error'], (code, body)
+    assert code == 400 and ("mixed up" in body['error'] or 'roster row' in body['error']), (code, body)
     assert bytes(d.db) == orig            # the rejected write touched nothing
