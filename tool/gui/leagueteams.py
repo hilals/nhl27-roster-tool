@@ -13,7 +13,7 @@ import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.abspath(os.path.join(HERE, '..'))
 sys.path.insert(0, TOOL)
-from leagues import LEAGUES, RosterRules, health_issues, league_of  # noqa: E402  registry (issue #7) is the source of truth; rules (issue #12)
+from leagues import LEAGUES, RosterRules, health_issues, league_of, lines_editable  # noqa: E402  registry (issue #7) is the source of truth; rules (issue #12)
 from sync import TEAM_NAME  # noqa: E402  team0 -> NHL tri code, for the club column of shared-row pages
 
 #: Leagues whose roster rows are shared with players of other clubs (issue 19
@@ -95,9 +95,10 @@ def _shared_roster(model, lg, number, t0, rules, on, slots):
     so a team never shows more dressed players than it has rows. A row whose
     key resolves to wBIz 0 (the no-game-id bucket) counts as empty, exactly
     like a row with no player: no entry, and no dressed count even with the
-    dressed bit set. Read-only: info_only, line_editable follows the registry
-    (False for these leagues), from_rows marks the page for the UI (club in
-    brackets), and the notes say where the roster comes from."""
+    dressed bit set. info_only (no roster rules), line_editable from the
+    registry (True for these leagues since issue 22: their lines are read and
+    written on the team's own rows), from_rows marks the page for the UI (club
+    in brackets), and the notes say where the roster comes from."""
     d = model.d
     E, ef = d.E, d.ef
     k2w, w2p = _row_players(d)
@@ -137,7 +138,7 @@ def _shared_roster(model, lg, number, t0, rules, on, slots):
         issues = health_issues(rules, dsk, dg, empty, [], len(players))
     return {'team': str(number), 'players': players, 'not_dressable': [],
             'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues, 'info_only': True,
-            'line_editable': bool(lg.roster_rules is not None), 'from_rows': True,
+            'line_editable': lines_editable(lg), 'from_rows': True,   # issue 22: lines editable from the rows
             'notes': ["The roster is read from the team's roster rows; each player's club is shown in brackets."]}
 
 

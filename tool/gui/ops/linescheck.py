@@ -33,6 +33,16 @@ from .lines import lines_state, set_lines, resolve_team
 REPAIRABLE = ('missing_goalie', 'dressed_skaters', 'dressed_goalies',
               'left_team', 'undressed', 'duplicate')
 
+
+def _club_team(team_id):
+    """resolve_team for the repair tools (Repair lines, Repair line spots): only the club leagues with roster
+    rules. Classic, national and PWHL teams have editable lines since issue 22, but their rows hold players of
+    other clubs, so the automatic re-deal and the spot repair must keep leaving them alone."""
+    t0, lg = resolve_team(team_id)
+    if lg.lines_from_rows:
+        raise ValueError("teams in %s can't be repaired automatically; edit their lines by hand in the lines window" % lg.name)
+    return t0, lg
+
 def _issue(kind, message, slots=None):
     """One problem: kind (REPAIRABLE or info), a plain-words message and, when it is about line spots, their names."""
     out = {'kind': kind, 'message': message}
@@ -287,7 +297,7 @@ def lines_repair_preview(m, team_id):
     can_apply is false when the team cannot be re-dealt (too few players
     with rows, or a picked player whose rows cannot be resolved - the
     apply_error field then says why) or has nothing the re-deal fixes."""
-    t0, lg = resolve_team(team_id)     # read-only leagues are rejected up front
+    t0, lg = _club_team(team_id)       # read-only and row-read leagues are rejected up front
     chk = lines_check(m, lg.key)
     mine = next((t for t in chk['teams'] if t['number'] == t0 + 1), None)
     st = lines_state(m, team_id)       # players + default (the real lines) + auto guess
@@ -313,7 +323,7 @@ def lines_repair(m, team_id):
     save bytes is taken first and returned under 'backup'; server Models
     always carry one, and the server wraps the call in a journal entry
     (issue #23)."""
-    t0, lg = resolve_team(team_id)
+    t0, lg = _club_team(team_id)
     st = lines_state(m, team_id)
     auto = _dealt(m, t0 + 1, st)
     error = _deal_error(m, t0, st, auto)
@@ -420,7 +430,7 @@ def _team_label(m, number):
 
 def spots_repair_preview(m, team_id):
     """What Repair line spots would do for one team, without writing anything."""
-    t0, lg = resolve_team(team_id)
+    t0, lg = _club_team(team_id)
     p = _spot_plan(m, t0)
     # the journal can undo writes to rows that existed at load time; Ottawa's and Utah's extra rows lie past the
     # table's record count, so that change can only be cleared with Discard (journal.commit marks it so)
@@ -432,7 +442,7 @@ def spots_repair_preview(m, team_id):
 def spots_repair(m, team_id):
     """Repair one team's mixed-up line spots (see _spot_plan). Writes, then checks that the spots are readable again and
     20 players are dressed; on any failure every write is put back and the reason is raised."""
-    t0, lg = resolve_team(team_id)
+    t0, lg = _club_team(team_id)
     p = _spot_plan(m, t0)
     if not p['ok']:
         raise ValueError("can't repair the line spots: " + p['reason'])

@@ -29,13 +29,13 @@ def resolve_team(team_id):
     """(team0, league) for a team id: an NHL tri code, or a team number
     (int or digit string, dXSB = team0 + 1) of any league (issue #10).
 
-    Lines are editable only for the line-editable leagues (issue #12 / #51:
-    the registry leagues that carry roster_rules, the 14 own-held leagues):
-    the cross-held classic / national blocks are shared with other teams'
-    players and the unplayable leagues have no usable roster, so writing
-    their slot columns would re-deal lines that belong to other teams -
-    those leagues are rejected up front, for opening the lines editor as
-    for writing (docs/leagues.md, "Roster rules").
+    Lines are editable for the leagues with roster rules (the club leagues)
+    and, since issue 22, for the leagues whose roster rows hold players of
+    other clubs (classic, national, PWHL: leagues.lines_from_rows). Those
+    teams' lines are markers on their own rows, so writing them touches no
+    other team; the slot players are read from the rows (lineup._who). The
+    unplayable leagues and the "unknown" bucket stay rejected up front, for
+    opening the lines editor as for writing.
     """
     if isinstance(team_id, str) and team_id in sync.TRI_TEAM0:
         return sync.TRI_TEAM0[team_id], leagues.league_of(sync.TRI_TEAM0[team_id] + 1)
@@ -48,8 +48,8 @@ def resolve_team(team_id):
         raise ValueError('team number %d belongs to no league (the registry "unknown" bucket), so its lines cannot be edited' % number)
     if not lg.playable:
         raise ValueError('lines of %s are read-only: the game cannot use that league' % lg.name)
-    if lg.roster_rules is None:
-        raise ValueError("lines of %s are read-only: its roster rows are shared with other teams' players (issue #51), so the tool must not re-deal them" % lg.name)
+    if not leagues.lines_editable(lg):
+        raise ValueError("lines of %s can't be edited here" % lg.name)
     return leagues.team0_of(number), lg
 
 def _one_team_index(m, t0):
@@ -118,6 +118,11 @@ def lines_state(m, team_id):
     if lg.key == 'nhl':
         idx = m._roster_index()
         players, dsk, dg, issues, nr = m._team_state(t0, idx)
+    elif lg.lines_from_rows:
+        # issue 22: the players on the team's rows (a national team's NHL players), not the players whose club it is
+        import leagueteams
+        r = leagueteams.roster_for(m, t0 + 1)
+        players, dsk, dg, issues, nr = r['players'], r['dressed_skaters'], r['dressed_goalies'], [], []
     else:
         players, dsk, dg, issues, nr = _team_lines_state(m, t0, lg.roster_rules)
     ov = lambda s: s.get('ovr', 0)
@@ -156,7 +161,7 @@ def lines_state(m, team_id):
     if real: Fo, Do, Go = real['F'], real['D'], real['G']
     modes = [{'key': k, 'label': lineup.MODE[k][0], 'slots': SLOT_LABELS[k], 'values': allr[k]} for k in lineup.MODE_ORDER if k not in ('EVF', 'EVD')] if (real and allr) else None
     out = {'team': team_id if lg.key == 'nhl' else t0 + 1, 'league': lg.key, 'line_editable': True,
-           'players': [{'id': s['id'], 'name': s['first'] + ' ' + s['last'], 'pos': s['pos'], 'ovr': s.get('ovr'), 'group': s['group'], 'dressed': s['dressed'], 'hand': 'R' if m.d.player_get(s['id'], 'GRkp') == 1 else 'L'} for s in players],
+           'players': [{'id': s['id'], 'name': s['first'] + ' ' + s['last'] + (' (%s)' % s['club'] if s.get('club') and lg.lines_from_rows else ''), 'pos': s['pos'], 'ovr': s.get('ovr'), 'group': s['group'], 'dressed': s['dressed'], 'hand': 'R' if m.d.player_get(s['id'], 'GRkp') == 1 else 'L'} for s in players],
            'default': {'F': Fo, 'D': Do, 'G': Go}, 'issues': issues, 'real_lines': bool(real), 'lines_problem': problem, 'modes': modes,
            'auto': auto}
     if lg.key != 'nhl':
@@ -206,7 +211,14 @@ def set_lines(m, team_id, F, D, G, special=None):
     j = getattr(m.d, 'journal', None); mk = j.mark() if j is not None else None
     snap = bytes(m.d.db) if mk is None else None
     try:
-        lineup.set_lineup(m, t0, F, D, G, log=lambda s: None, special=special)
+        if lg.lines_from_rows:
+            # issue 22: these teams' rows hold players of other clubs, so the statistical fallback of set_lineup
+            # (which deals the team's bundles by column statistics) must not run: write the exact lines or nothing
+            if lineup.set_all(m, t0, F, D, G, special, log=lambda s: None) is None:
+                raise ValueError(("this team's line spots are mixed up in the roster, so its lines can't be set. " + was) if was else
+                                 "a picked player doesn't hold exactly one roster row on this team, so its lines can't be set")
+        else:
+            lineup.set_lineup(m, t0, F, D, G, log=lambda s: None, special=special)
         bad = lineup.check_team(m, t0)
         if bad:
             raise ValueError(("this team's line spots are mixed up in the roster, so its lines can't be set. " + was) if was else

@@ -200,7 +200,7 @@ def test_shared_row_league_lists_players_of_other_clubs():
     assert [p['id'] for p in page['players']] == [0, 2, 3, 1]   # F dressed, F dressed (shared pair), G undressed
     assert [p['club'] for p in page['players']] == ['ANA', 'CGY', 'CAR', 'WPG']
     assert (page['dressed_skaters'], page['dressed_goalies']) == (2, 0)   # per row: rows 0 + 2, not 3 entries
-    assert page['not_dressable'] == [] and page['info_only'] and not page['line_editable']
+    assert page['not_dressable'] == [] and page['info_only'] and page['line_editable']   # issue 22: lines editable from the rows
     assert page['from_rows'] is True
     assert len(page['notes']) == 1 and 'roster rows' in page['notes'][0]
     lst = {e['number']: e for e in leagueteams.league_teams(m, 'national')}

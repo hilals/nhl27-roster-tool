@@ -7,6 +7,7 @@ slot bundles over its dressed rows (the way `lines.autolines` does it).
 """
 import collections
 import sync
+import leagues
 
 def group(pos): return 'G' if pos == 'G' else ('D' if pos in ('LD', 'RD') else 'F')
 
@@ -177,6 +178,14 @@ def explain_unreadable(m, tri):
     parts = describe_bad({b: held.get(b, []) for b in bad}, lambda r: tm.name(who[r]) if who.get(r) is not None else None)
     return '; '.join('%s: %s' % (msg, ', '.join(slots)) for msg, slots in parts)
 def _who(m, tm):
+    """{row: player id} for the team's rows. Club teams (the leagues with roster rules): the team's own players
+    (dXSB = team), each on his one row. Leagues whose rows hold players of other clubs (national, classic, PWHL,
+    issue 22): read from the rows themselves (_row_players), since Team Canada's players belong to NHL clubs and
+    the own-player lookup finds none of them. A row whose key resolves to game id 0 (no game id) has no player."""
+    lg = leagues.league_of(tm.t + 1)
+    if lg is not None and lg.lines_from_rows:
+        rows = tm.rows()
+        return {r: p for r, p in _row_players(m, rows).items() if p is not None and m.d.player_get(p, 'wBIz') != 0}
     who = {}
     for i in range(m.d.P.n):
         if m.d.player_get(i, 'dXSB') == tm.t + 1:
