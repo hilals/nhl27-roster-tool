@@ -49,6 +49,23 @@ def is_junior(m, ids):
     return bool(ids) and sum(1 for i in ids if born(m, i) >= JUNIOR_BORN) / len(ids) >= JUNIOR_SHARE
 
 
+# Nationality codes (Lelh) measured on a test slot: every player of a country's national teams carries its code.
+COUNTRIES = {'Canada': 0, 'USA': 14, 'Austria': 78, 'Belarus': 70, 'China': 103, 'Czechia': 82, 'Denmark': 66,
+             'Finland': 67, 'France': 84, 'Germany': 85, 'Great Britain': 83, 'Hungary': 86, 'Italy': 87, 'Japan': 109,
+             'Kazakhstan': 72, 'Latvia': 74, 'Norway': 68, 'Poland': 91, 'Russia': 76, 'Slovakia': 95, 'Slovenia': 96,
+             'South Korea': 118, 'Sweden': 69, 'Switzerland': 97, 'Ukraine': 77}
+
+
+def set_country(m, i, code):
+    """Give player i a nationality from COUNTRIES. The birthplace follows it: a European is born in his country (as
+    the game's own players almost always are), a Canadian or American gets the 'not known' birthplace (the game uses
+    provinces and states there), so the country check counts him as Canadian / American without a warning."""
+    if code not in COUNTRIES.values():
+        raise ValueError('unknown country code %r' % (code,))
+    m.d.player_put(i, NAT_TAG, code)
+    m.d.player_put(i, BIRTH_TAG, UNKNOWN_BIRTH if code in (0, 14) else code)
+
+
 def junior_teams(m):
     """The national teams that are junior teams (is_junior), as the Teams-tab list entries of the national league."""
     nat = _national_rows(m)

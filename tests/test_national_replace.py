@@ -184,6 +184,39 @@ def test_junior_teams_lists_only_the_junior_national_teams(monkeypatch):
     assert [t['number'] for t in ops.national.junior_teams(m)] == [NATIONAL]      # 300 has no players: not junior
 
 
+@pytest.mark.parametrize('code, birth', [(0, 127), (14, 127), (69, 69)])
+def test_set_country_sets_nationality_and_a_matching_birthplace(code, birth):
+    m = fresh(); d = m.d
+    ops.national.set_country(m, NHL_C, code)
+    assert (d.player_get(NHL_C, 'Lelh'), d.player_get(NHL_C, 'QvxI')) == (code, birth)
+    assert ops.national.nationality(m, NHL_C) == code                             # never "unclear"
+
+
+def test_set_country_refuses_an_unknown_code():
+    m = fresh(); d = m.d
+    before = bytes(d.db)
+    with pytest.raises(ValueError):
+        ops.national.set_country(m, NHL_C, 5)
+    assert bytes(d.db) == before
+
+
+def test_create_form_country_list_matches_the_measured_codes():
+    import os
+    import re
+    html = open(os.path.join(os.path.dirname(__file__), '..', 'tool', 'gui', 'index.html'), encoding='utf8').read()
+    sel = re.search(r'<select id="cCountry">(.*?)</select>', html, re.S).group(1)
+    opts = dict((name, int(v)) for v, name in re.findall(r'<option value="(\d+)">([^<]+)</option>', sel))
+    assert opts == ops.national.COUNTRIES
+
+
+def test_create_validates_the_country_first():
+    from ops.players import _country
+    assert _country({}) is None and _country({'country': ''}) is None
+    assert _country({'country': '69'}) == 69
+    with pytest.raises(ValueError, match='unknown country'):
+        _country({'country': '5'})
+
+
 def test_club_teams_are_refused():
     m = fresh()
     with pytest.raises(ValueError, match='national, classic and PWHL'):
@@ -245,6 +278,21 @@ def test_real_save_a_swede_cannot_join_canada(real_save):
 def test_real_save_world_juniors_list(real_save):
     m = _model(real_save)
     assert [t['number'] for t in ops.national.junior_teams(m)] == list(range(342, 352))
+
+
+@pytest.mark.parametrize('country, fits', [(0, True), (69, False)])
+def test_real_save_a_created_player_gets_his_country(real_save, country, fits):
+    import leagueteams
+    m = _model(real_save); d = m.d
+    newp, _ = ops.create(m, {'first': 'Jack', 'last': 'Testbitt', 'pos': 'C', 'dob': '2007-01-01', 'number': 20,
+                             'ovr': 70, 'role': 0, 'pot': 'HIGH', 'country': str(country)})
+    assert d.player_get(newp, 'Lelh') == country
+    out = next(p for p in leagueteams.roster_for(m, CANADA_JUNIORS)['players'] if p['too_old'] and p['group'] == 'F')
+    pv = ops.national.replace_preview(m, CANADA_JUNIORS, [[out['id'], newp]])
+    if fits:
+        assert pv['can_apply'] and pv['warnings'] == [], pv
+    else:
+        assert any('is from Sweden' in e for e in pv['errors']), pv['errors']
 
 
 def test_real_save_nationality(real_save):
