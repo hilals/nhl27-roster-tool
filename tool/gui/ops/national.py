@@ -10,6 +10,9 @@ and jersey number, so the new player plays where the old one did.
 Refused, with the reason, rather than guessed: a row whose key is used by another roster row or that does not have
 exactly one link record, a new player who is already on the team, who shares his game id with another player, who
 has no game id, or who is not the same kind of player (forward / defence / goalie), and the same player picked twice.
+On a national team, a player who already holds a spot on another country's national team (any team in the national
+band with a different name: senior, junior or women's) is refused too; the save's own country field is not decoded,
+so a player without any national spot is not checked.
 
 Junior teams (the World Juniors block, 342-351 on a test slot) are recognised from their players' birth years, and
 their pages mark the players who are too old for the next tournament (JUNIOR_YEAR).
@@ -56,6 +59,31 @@ def _rows(m, t0):
     return out
 
 
+def _countries(m, number):
+    """{player id: set of national team names he holds a spot on}, leaving out every team named like this one
+    (Canada's senior, junior and women's teams all count as Canada)."""
+    d = m.d; E = d.E
+    k2w, w2p = leagueteams._row_players(d)
+    own = m.club_name(number)
+    names = {}
+    out = {}
+    for r in range(E.n):
+        if d.get(E, d.ef, r, 'toWX') <= 0:
+            continue
+        t0 = d.get(E, d.ef, r, 'dXSB')
+        lg = leagues.league_of(t0 + 1)
+        if lg is None or lg.key != 'national':
+            continue
+        if t0 not in names:
+            names[t0] = m.club_name(t0 + 1)
+        if names[t0] == own:
+            continue
+        w = k2w.get(d.get(E, d.ef, r, 'XSWT'))
+        for p in (w2p.get(w, ()) if w else ()):
+            out.setdefault(p, set()).add(names[t0])
+    return out
+
+
 def _links(m, key):
     """(roster rows using this key, link records carrying it)."""
     d = m.d; E = d.E; L = d.L
@@ -70,6 +98,7 @@ def _plan(m, number, pairs):
     d = m.d
     rows = _rows(m, t0)
     on_team = {p for _, _, ps in rows for p in ps}
+    abroad = _countries(m, number) if lg.key == 'national' else {}
     plan, errors, seen_out, seen_in = [], [], set(), set()
     if not pairs:
         errors.append('pick at least one player to take off and one to put on')
@@ -99,6 +128,9 @@ def _plan(m, number, pairs):
             errors.append('%s: %s shares his game id with another player' % (who, _label(m, inn))); continue
         if inn in on_team:
             errors.append('%s: %s is already on this team' % (who, _label(m, inn))); continue
+        if inn in abroad:
+            errors.append('%s: %s already plays for %s, so he cannot play for %s' % (
+                who, _label(m, inn), ' and '.join(sorted(abroad[inn])), m.club_name(number))); continue
         if G_(m.summary(out)['pos']) != G_(m.summary(inn)['pos']):
             errors.append('%s: replace a forward with a forward, a defenceman with a defenceman and a goalie with '
                           'a goalie' % who); continue

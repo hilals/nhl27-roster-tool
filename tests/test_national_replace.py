@@ -86,6 +86,38 @@ def test_a_spot_sharing_its_link_is_refused():
     assert any('shares its link' in e for e in pv['errors']), pv['errors']
 
 
+OTHER = 201                         # a second national team; its players are ids 66-87, same role layout
+OTHER_C = 66
+
+
+def _two_countries(monkeypatch, names):
+    real = leagues.league_of
+    monkeypatch.setattr(leagues, 'league_of',
+                        lambda n: leagues.LEAGUES['national'] if n in (NATIONAL, OTHER) else real(n))
+    m = LinesModel(FixtureDB(make_synthetic_db(teams=(0, 1, NATIONAL - 1, OTHER - 1))))
+    real_name = m.club_name
+    m.club_name = lambda n: names.get(n) or real_name(n)
+    return m
+
+
+def test_a_player_of_another_country_is_refused(monkeypatch):
+    m = _two_countries(monkeypatch, {NATIONAL: 'Canada', OTHER: 'Sweden'}); d = m.d
+    before = bytes(d.db)
+    pv = ops.national.replace_preview(m, NATIONAL, [[NAT_C, OTHER_C]])
+    assert not pv['can_apply']
+    assert any('already plays for Sweden, so he cannot play for Canada' in e for e in pv['errors']), pv['errors']
+    with pytest.raises(ValueError, match='already plays for Sweden'):
+        ops.national.replace(m, NATIONAL, [[NAT_C, OTHER_C]])
+    assert bytes(d.db) == before
+    assert ops.national.replace_preview(m, NATIONAL, [[NAT_C, NHL_C]])['can_apply']   # a club player with no national spot is fine
+
+
+def test_the_same_country_another_age_group_is_allowed(monkeypatch):
+    m = _two_countries(monkeypatch, {NATIONAL: 'Canada', OTHER: 'Canada'})        # e.g. the senior and junior Canada
+    pv = ops.national.replace_preview(m, NATIONAL, [[NAT_C, OTHER_C]])
+    assert pv['can_apply'], pv['errors']
+
+
 def test_club_teams_are_refused():
     m = fresh()
     with pytest.raises(ValueError, match='national, classic and PWHL'):
@@ -128,6 +160,20 @@ def test_real_save_world_juniors_teams_are_marked(real_save):
     assert all(p['too_old'] == (p['born'] < 2007) for p in page['players'])
     assert any(p['too_old'] for p in page['players'])
     assert leagueteams.roster_for(m, 320).get('junior') is None   # the senior Team Canada is not junior
+
+
+def test_real_save_a_swede_cannot_join_canada(real_save):
+    import leagueteams
+    m = _model(real_save)
+    out = next(p for p in leagueteams.roster_for(m, CANADA_JUNIORS)['players'] if p['group'] == 'F')
+    swede = next(p for p in leagueteams.roster_for(m, 349)['players'] if p['group'] == 'F')   # Sweden juniors
+    pv = ops.national.replace_preview(m, CANADA_JUNIORS, [[out['id'], swede['id']]])
+    assert any('already plays for Sweden' in e for e in pv['errors']), pv['errors']
+    junior = {p['id'] for p in leagueteams.roster_for(m, CANADA_JUNIORS)['players']}
+    canadian = next(p for p in leagueteams.roster_for(m, 320)['players']
+                    if p['group'] == 'F' and p['id'] not in junior)
+    pv = ops.national.replace_preview(m, CANADA_JUNIORS, [[out['id'], canadian['id']]])
+    assert not any('already plays for' in e for e in pv['errors']), pv['errors']   # senior Canada counts as Canada
 
 
 def test_real_save_replace_on_canada_juniors_changes_one_link(real_save):
