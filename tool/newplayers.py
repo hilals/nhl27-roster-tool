@@ -180,6 +180,53 @@ def apply_bio(d, p, b, team_idx):
     else:
         d.player_put(p, 'YKzW', 255); d.player_put(p, 'tTfW', 0); d.player_put(p, 'ccjU', 0); d.player_put(p, 'vgWu', 0)
 
+# Head ids (pPaD = CbNl), measured on NHL 27 saves (Custom Roster 2, 2026-12-08): scanned players have their own id
+# below GENERIC_HEAD (McDavid 9857), everyone else one of the generic heads from GENERIC_HEAD up that many players
+# share (100003, 100040, ...), mascots 0. Earlier versions gave created players 60019 / 60111 to force a silhouette
+# portrait for the emulator's portrait override; NHL 27 has no head under those ids (the player shows no face in
+# game) and Faceoff has no portrait override, so created players get a generic head instead.
+GENERIC_HEAD = 100000
+HEAD_TAGS = ('pPaD', 'CbNl')
+
+
+def generic_head(d, p, nat=None):
+    """Give player p one of the generic heads real players use, preferring heads of players with nationality `nat`
+    (Lelh). The pick is fixed by his game id, so created players don't all share one face. Returns the head id, or
+    None when the save has no head field or no generic heads (p is left as he is)."""
+    if any(t not in d.pf for t in HEAD_TAGS):
+        return None
+    has_nat = nat is not None and 'Lelh' in d.pf
+    heads, same = set(), set()
+    for i in range(d.P.n):
+        h = d.player_get(i, 'pPaD')
+        if i == p or h < GENERIC_HEAD:
+            continue
+        heads.add(h)
+        if has_nat and d.player_get(i, 'Lelh') == nat:
+            same.add(h)
+    pool = sorted(same or heads)
+    if not pool:
+        return None
+    h = pool[d.player_get(p, 'wBIz') % len(pool)]
+    for t in HEAD_TAGS:
+        d.player_put(p, t, h)
+    return h
+
+
+OLD_HEADS = (60019, 60111)   # earlier versions' silhouette heads for created skaters / goalies; no head in NHL 27
+
+
+def fix_old_heads(d):
+    """Give every player who still has one of the OLD_HEADS (created by an earlier version) a generic head of his
+    country. Model.save runs it, so rosters made before the fix get faces on their next save. Returns how many."""
+    if any(t not in d.pf for t in HEAD_TAGS):
+        return 0
+    old = [i for i in range(d.P.n) if d.player_get(i, 'pPaD') in OLD_HEADS or d.player_get(i, 'CbNl') in OLD_HEADS]
+    for i in old:
+        generic_head(d, i, d.player_get(i, 'Lelh') if 'Lelh' in d.pf else None)
+    return len(old)
+
+
 def add_skater(d, sk, tmpl, rec, team0, number=None, abilities=None, log=print, bio=None, ea_id=None):
     """Append a brand-new skater built from template player `tmpl`; returns new ubPc index (or None)."""
     P = d.P; D = sk.T; X = d.tabs['xmja']; xf = {x[0]: x for x in X.fields}
@@ -204,7 +251,7 @@ def add_skater(d, sk, tmpl, rec, team0, number=None, abilities=None, log=print, 
     d.player_put(p, 'ywRO', 1); d.player_put(p, 'dCnv', 1)
     d.player_put(p, 'WlYF', 0); d.player_put(p, 'mHoV', 0)
     d.player_put(p, 'TBmW', 1)
-    d.player_put(p, 'pPaD', 60019); d.player_put(p, 'CbNl', 60019)
+    generic_head(d, p, d.player_get(p, 'Lelh') if 'Lelh' in d.pf else None)   # a real NHL 27 head (see GENERIC_HEAD)
     for tag in ('kKhd', 'zutv', 'CCKM', 'ROYS', 'ytAj', 'zQrx', 'SvcL', 'VpIM', 'FwSS', 'BXgY', 'DECd', 'IhDG', 'AQdN', 'tmHg', 'oUIh', 'qgwv', 'NDxv', 'Upwy'):
         d.player_put(p, tag, 0)
     d.player_put(p, 'dXSB', team0 + 1); d.player_put(p, 'dbBW', team0 + 1)
@@ -246,7 +293,7 @@ def add_goalie(d, m, tmpl, rec, number=None):
     d.player_put(p, 'ywRO', 1); d.player_put(p, 'dCnv', 1)
     d.player_put(p, 'WlYF', 0); d.player_put(p, 'mHoV', 0)
     d.player_put(p, 'TBmW', 1)
-    d.player_put(p, 'pPaD', 60111); d.player_put(p, 'CbNl', 60111)
+    generic_head(d, p, d.player_get(p, 'Lelh') if 'Lelh' in d.pf else None)   # a real NHL 27 head (see GENERIC_HEAD)
     for tag in ('kKhd', 'zutv', 'CCKM', 'ROYS', 'ytAj', 'zQrx', 'SvcL', 'VpIM', 'FwSS', 'BXgY', 'DECd', 'IhDG', 'AQdN', 'tmHg', 'oUIh', 'qgwv', 'NDxv', 'Upwy'):
         d.player_put(p, tag, 0)
     d.player_put(p, 'dXSB', 0); d.player_put(p, 'dbBW', 0)

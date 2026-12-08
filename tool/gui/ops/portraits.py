@@ -35,23 +35,9 @@ def portrait_set(m, i, dds_b64, png_b64=None):
     open(os.path.join(model.PORT_DIR, f'{w}.dds'), 'wb').write(data)
     if png_b64:
         os.makedirs(os.path.join(model.PORT_DIR, 'src'), exist_ok=True); open(os.path.join(model.PORT_DIR, 'src', f'{w}.png'), 'wb').write(base64.b64decode(png_b64))
-    # Ensure database flags allow the silhouette portrait hook to trigger
-    p = int(i); d = m.d; changed = False
-    if d.player_get(p, 'fwFd') == 0:
-        clean_tags = [('ywRO', 1), ('dCnv', 1), ('WlYF', 0), ('mHoV', 0), ('TBmW', 1), ('pPaD', 60019), ('CbNl', 60019)]
-        clean_tags += [(t, 0) for t in ('kKhd', 'zutv', 'CCKM', 'ROYS', 'ytAj', 'zQrx', 'SvcL', 'VpIM', 'FwSS', 'BXgY', 'DECd', 'IhDG', 'AQdN', 'tmHg', 'oUIh', 'qgwv', 'NDxv', 'Upwy')]
-        for tag, val in clean_tags:
-            if d.player_get(p, tag) != val:
-                d.player_put(p, tag, val)
-                changed = True
-        X = d.tabs['xmja']; xf = {f[0]: f for f in X.fields}
-        for xi in range(X.rec_cnt):
-            if d.get(X, xf, xi, 'wBIz') == w:
-                d.put(X, xf, xi, 'vwKT', 0); d.put(X, xf, xi, 'DUUx', 0)
-    if changed:
-        m.edited.add(p)
-        m.sidx_touch(p)      # issue #34: the player's edited flag changed (only that field)
-        return f'Portrait saved for {_label(m, p)} (id {w}). Note: player flags updated; save the roster and restart the game.'
+    # Only the file is written. Earlier versions also blanked the player's 3D face (head 60019, face shape 0) so its
+    # emulator drew the silhouette picture it could replace; NHL 27 has no head under 60019, so that left real players
+    # faceless in game, and Faceoff has no portrait override anyway (see newplayers.GENERIC_HEAD).
     return f'Portrait saved for {_label(m, int(i))} (id {w}). Restart the game to see it.'
 
 def portrait_remove(m, i):
