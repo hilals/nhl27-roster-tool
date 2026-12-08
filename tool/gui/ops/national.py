@@ -7,7 +7,8 @@ a player on a national team therefore re-points that one row's link record at th
 roster row and the old player's club and rows stay exactly as they are. The row keeps its dressed state, line spots
 and jersey number, so the new player plays where the old one did.
 
-Refused, with the reason, rather than guessed: a row whose key is used by another roster row or that does not have
+Refused, with the reason, rather than guessed: a row whose key is used by another roster row (leftover rows past the
+roster table's record count do not count, see _links) or that does not have
 exactly one link record, a new player who is already on the team, who shares his game id with another player, who
 has no game id, or who is not the same kind of player (forward / defence / goalie), and the same player picked twice.
 On a national team, a player who already holds a spot on another country's national team (any team in the national
@@ -174,9 +175,17 @@ def _abroad(m, number, nat):
 
 
 def _links(m, key):
-    """(roster rows using this key, link records carrying it)."""
+    """(roster rows using this key, link records carrying it).
+
+    Only roster rows below eGlu's record count are counted. Past it lie leftover rows, some of which still carry a
+    live row's key: on a test slot eGlu counts 10678 of its 19250 records, every in-use row below the count has its
+    own link record and a key no other row below the count uses, and all 107 keys shared by two in-use rows come
+    from the 571 leftovers past it. One of them (row 19158, "team 759", which does not exist) carries the key of
+    Leon Muggli's spot on the Switzerland juniors, so his spot was refused as shared. Whether the rest of the tool
+    should ignore eGlu rows past the count is still open (rostermod.DB)."""
     d = m.d; E = d.E; L = d.L
-    rows = [r for r in range(E.n) if d.get(E, d.ef, r, 'XSWT') == key and d.get(E, d.ef, r, 'toWX') > 0]
+    live = min(E.n, E.rec_cnt)
+    rows = [r for r in range(live) if d.get(E, d.ef, r, 'XSWT') == key and d.get(E, d.ef, r, 'toWX') > 0]
     recs = [z for z in range(L.n) if d.get(L, d.lf, z, 'vfEq') == key]
     return rows, recs
 
