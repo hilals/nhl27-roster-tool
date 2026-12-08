@@ -124,23 +124,23 @@ def test_national_pages_list_the_rows_players(real_save):
     assert any(p['first'] == 'Caleb' and p['last'] == 'Heil' and p['row'] == 8786 for p in jr['players'])
 
 
-def test_classic_bucket_rows_count_as_empty(real_save):
-    """The two rows that resolve to the wBIz 0 no-game-id bucket (issue 19
-    follow-up, measured on the RC1 copy): classic 291 row 7113 and 307 row
-    7702, both with the dressed bit set. They count as empty - no entry on
-    the page, no dressed count - while still counting as roster rows, and the
-    list's dressed column keeps counting their bit like any dressed row
-    without players. 307's other oddity, row 7703, resolves to no player at
-    all and was already empty."""
+def test_classic_rows_once_hidden_by_leftover_links(real_save):
+    """Three classic rows that used to look empty (issue 19 follow-up pinned them as the wBIz 0 bucket):
+    their keys also appear on leftover link records past ZBac's record count, and those leftovers decided
+    the lookup. With ZBac read up to its count (issue 23 follow-up) each row names its real player: classic
+    Florida 291 row 7113 Keith Yandle, classic Washington 307 row 7702 Mike Green and row 7703 Jeff
+    Schultz. Every row now has a player and the dressed counts are the full 20."""
     import leagueteams
     m = _model(real_save)
     lst = {e['number']: e for e in leagueteams.league_teams(m, 'classic')}
-    assert (lst[291]['roster_rows'], lst[291]['players'], lst[291]['dressed']) == (36, 35, 20)
-    assert (lst[307]['roster_rows'], lst[307]['players'], lst[307]['dressed']) == (34, 32, 20)
+    assert (lst[291]['roster_rows'], lst[291]['players'], lst[291]['dressed']) == (36, 36, 20)
+    assert (lst[307]['roster_rows'], lst[307]['players'], lst[307]['dressed']) == (34, 34, 20)
+    rows = {(n, p['row']): p['last'] for n in (291, 307) for p in leagueteams.roster_for(m, n)['players']}
+    assert rows[(291, 7113)] == 'Yandle' and rows[(307, 7702)] == 'Green' and rows[(307, 7703)] == 'Schultz'
     for n in (291, 307):
         page = leagueteams.roster_for(m, n)
         assert len(page['players']) == lst[n]['players']
-        assert page['dressed_skaters'] + page['dressed_goalies'] == 19   # the dressed bucket row is not counted
+        assert page['dressed_skaters'] + page['dressed_goalies'] == 20
 
 
 def test_club_league_pages_keep_the_own_player_payload(real_save):

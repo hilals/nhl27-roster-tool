@@ -96,7 +96,7 @@ function closeTcmp(){
 async function openTcmp(){
   if(CMP.teams.length<2)return;
   let d;
-  try{d=await api('/api/compare/teams',{league:LEAGUE,teams:CMP.teams})}
+  try{d=await api('/api/compare/teams',{league:LEAGUE==='world_juniors'?'national':LEAGUE,teams:CMP.teams})}
   catch(e){say(e.message,'err');return}
   CMP.tview='t';
   const ts=d.teams,hot=new Set(d.diff_rows),G={F:'Forwards',D:'Defence',G:'Goalies'};

@@ -8,7 +8,7 @@ $('#cPick').onclick=()=>pickPlayer('Which player does the new player replace?','
 const placeTeam=()=>$('input[name=cPlace]:checked').value==='team';
 document.querySelectorAll('input[name=cPlace]').forEach(r=>r.onchange=()=>{$('#cReplRow').style.display=placeTeam()?'flex':'none'});
 $('#cGo').onclick=async()=>{if(placeTeam()&&CREPL===null)return say('Choose the player to replace first, or pick Free agent.','warn');
-  try{const r=await api('/api/create',{first:$('#cFirst').value,last:$('#cLast').value,pos:$('#cPos').value,dob:$('#cDob').value,number:$('#cNum').value,ovr:$('#cOvr').value,role:$('#cRole').value,pot:$('#cPot').value,
+  try{const r=await api('/api/create',{first:$('#cFirst').value,last:$('#cLast').value,pos:$('#cPos').value,dob:$('#cDob').value,number:$('#cNum').value,ovr:$('#cOvr').value,role:$('#cRole').value,pot:$('#cPot').value,country:$('#cCountry').value,
       draft_year:$('#cDY').value,draft_pick:$('#cDP').value,draft_round:$('#cDR').value,draft_team:$('#cDT').value,replace_id:placeTeam()?CREPL:null});CREPL=null;$('#cWho').textContent='nobody chosen';setStatus(r);say(r.message+' (not saved yet)','ok');refresh()}catch(e){say(e.message,'err')}};
 document.querySelectorAll('#toolsNav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#toolsNav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tsec').forEach(s=>s.classList.toggle('on',s.dataset.sec===b.dataset.sec));if(b.dataset.sec==='backups')bkLoad();if(b.dataset.sec==='ahlsync')ahlLoadInfo();if(b.dataset.sec==='myr')myrLoad()});
 let CSVTEXT='';

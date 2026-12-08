@@ -315,6 +315,8 @@ class H(BaseHTTPRequestHandler):
                     if key is None:
                         key = next((v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items() if k == 'league'), None)
                     if key is None: key = 'nhl'   # no parameter: exactly today's behaviour
+                    if key == 'world_juniors':    # issue 23: the junior national teams, a view of the national league
+                        return self.send(200, {'teams': ops.national.junior_teams(need())})
                     if key != 'nhl' and key not in leagueteams.KNOWN_KEYS:
                         return self.send(400, {'error': f"unknown league {key!r}; known keys: {', '.join(leagueteams.KNOWN_KEYS)}"})
                     m = need()
@@ -616,6 +618,19 @@ class H(BaseHTTPRequestHandler):
                         return self.send(200, ops.roster_spot_preview(need(), pid, down))
                     msg = jop(need(), 'move', lambda: ops.roster_spot(need(), pid, down), players=[pid, down])
                     return self.send(200, {'message': msg, **status()})
+
+                if u.path == '/api/national/replace':
+                    # issue 23: {team, pairs: [[out, in], ...]} previews; with apply it re-points those roster rows of a
+                    # national / classic / PWHL team at the new players as one journal entry
+                    team = int(b['team']); pairs = b.get('pairs') or []
+                    if not b.get('apply'):
+                        return self.send(200, ops.national.replace_preview(need(), team, pairs))
+                    ids = [int(x) for p in pairs for x in p]
+                    msg = jop(need(), 'move', lambda: ops.national.replace(need(), team, pairs), players=ids)
+                    return self.send(200, {'message': msg, **status()})
+                if u.path == '/api/national/fit':
+                    # issue 23: {team, ids} -> each player's country and whether he can play for that national team
+                    return self.send(200, ops.national.fit(need(), int(b['team']), [int(x) for x in (b.get('ids') or [])][:100]))
 
                 if u.path == '/api/autofix':
                     r = jop(need(), 'fix', lambda: ops.autofix(need(), b.get('team') or None), label='fix lines')

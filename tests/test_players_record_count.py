@@ -4,7 +4,8 @@ edb sets every table's n to its capacity. For the player table the records past
 rec_cnt are unused space: on a test slot 4109 of the 4355 have no name and the
 rest are broken fragments (a control character before a first name, an empty
 last name), none is on an NHL team, and every player the tool creates lands
-below the count. rostermod.DB therefore sets P.n = P.rec_cnt, and
+below the count. rostermod.DB therefore sets P.n = P.rec_cnt (and, since the issue 23
+follow-up, L.n = L.rec_cnt for the link records), and
 newplayers._bump_count raises n with the count when a player is added.
 
 The synthetic tests mark the last records of the synthetic save as past the
@@ -36,10 +37,28 @@ def test_player_table_size_is_the_record_count():
     assert d.P.rec_cnt == d.P.n == cap - LEFTOVER
 
 
-def test_other_tables_keep_their_capacity():
+def test_roster_rows_keep_their_capacity_and_links_follow_their_count():
     blob, _ = _with_leftovers()
     d = DB(blob)
-    assert d.E.n == d.E.cap and d.L.n == d.L.cap
+    assert d.E.n == d.E.cap
+    assert d.L.n == d.L.rec_cnt                 # issue 23 follow-up: ZBac is read up to its count too
+
+
+def test_a_leftover_link_past_the_count_does_not_hijack_a_row():
+    """ZBac records past the count are leftovers; one sharing a real row's key used to win the lookup
+    (Canada juniors' row key 8192 on a test slot resolved to nobody)."""
+    blob = make_synthetic_db()
+    d = DB(blob)
+    L = d.L
+    struct.pack_into('<H', blob, L.t + 22, L.rec_cnt - 1)      # the last link record is now past the count
+    d = DB(blob)
+    L = d.L
+    z = L.rec_cnt                                              # the leftover record
+    key = d.get(L, d.lf, 0, 'vfEq'); real = d.get(L, d.lf, 0, 'ykFq')
+    d.put(L, d.lf, z, 'vfEq', key); d.put(L, d.lf, z, 'ykFq', 51)
+    d._maps = None
+    w2k, _ = d.maps()
+    assert key in w2k[real] and 51 not in w2k                  # the leftover is not read
 
 
 def test_adding_a_player_grows_the_table_and_lands_at_the_count():

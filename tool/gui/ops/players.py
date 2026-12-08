@@ -1,9 +1,21 @@
 """Player create / release / auto-fix / park and CSV export-import (issue #3: moved from ops.py)."""
 import io, csv
 import sync, lineup, model
+from . import national
 from .common import G_, _label, _mark, _team_of, _spare_fas
 from .lines import lines_state, set_lines
 from .sync_ops import _ahl, real_rosters
+
+def _country(spec):
+    """spec['country']: a nationality code from national.COUNTRIES, or empty to keep the template player's."""
+    c = spec.get('country')
+    if c in (None, '', 'null'):
+        return None
+    c = int(c)
+    if c not in national.COUNTRIES.values():
+        raise ValueError('unknown country')
+    return c
+
 
 def create(m, spec):
     """New player takes over the roster row of `replace_id` (who becomes a free agent).
@@ -13,6 +25,7 @@ def create(m, spec):
     first, last = spec['first'].strip(), spec['last'].strip(); pos = spec['pos']; dob = spec['dob']
     if not first or not last: raise ValueError('first and last name are required')
     if any(m.names[i] == (first, last) for i in range(m.d.P.n)): raise ValueError('a player with that exact name already exists')
+    country = _country(spec)
     if spec.get('replace_id') in (None, '', 'null'): return create_free_agent(m, spec)
     out = int(spec['replace_id']); tm, t = _team_of(m, out); d = m.d
     g = 'G' if pos == 'G' else ('D' if pos in ('LD', 'RD') else 'F')
@@ -42,6 +55,7 @@ def create(m, spec):
         det = m.detail(newp); dl = ovr - m.summary(newp)['ovr']
         m.edit(newp, {'ovr': ovr, 'attrs': {kk: max(1, min(99, vv + dl)) for kk, vv in det['attrs'].items()}, 'role': role, 'pot': pot})
     m.names[newp] = (first, last)
+    if country is not None: national.set_country(m, newp, country)
     _mark(m, [newp, out], 'Create', f'{first} {last} created, {_label(m, out)} released')
     m.sidx_structural()   # issue #34: a new player record exists and out changed team
     return newp, f'{first} {last} created (#{num}); {_label(m, out)} is now a free agent.'
@@ -73,6 +87,8 @@ def create_free_agent(m, spec):
     ch = {'ovr': ovr, 'attrs': {kk: max(1, min(99, vv + dl)) for kk, vv in det['attrs'].items()}, 'role': role}
     if pot: ch['pot'] = pot
     m.edit(newp, ch); m.names[newp] = (first, last)
+    country = _country(spec)
+    if country is not None: national.set_country(m, newp, country)
     _mark(m, [newp], 'Create', f'{first} {last} created as a free agent')
     m.sidx_structural()   # issue #34: a new player record exists
     return newp, f'{first} {last} created as a free agent (#{num}). Put him on a team with Trade / Replace on his player page.'
