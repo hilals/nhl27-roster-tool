@@ -255,6 +255,7 @@ class Model:
         self.journal = journal.Journal(self.d, self)
         self._loaded_P = d.P.rec_cnt
         self._fp = {}
+        self.faceless = len(newplayers.old_heads(self.d))   # created by an earlier version: no face until saved (the page says so)
         self._capture_baseline()
 
     # ---- lookup
@@ -788,6 +789,7 @@ class Model:
             shutil.copytree(dest, backup)
             os.utime(backup, None)   # copytree keeps the slot's old mtime; stamp it so backups sort newest-first by when they were made (issue #30)
         faces = newplayers.fix_old_heads(self.d)   # players created before 2026.12.5 had a head NHL 27 doesn't have (no face in game)
+        self.faceless = 0
         self.r.save(dest, slot=target, title=None, update_table_crcs=True, update_crc_value=True)
         bad = verify_crc.check(bytes(nhlsave.Roster(dest).db))
         if not verify_crc.check_index(dest): bad = bad + ['INDEX']

@@ -67,6 +67,17 @@ def test_fix_old_heads_repairs_only_the_old_ones():
     assert newplayers.fix_old_heads(d) == 0
 
 
+def test_old_heads_lists_the_faceless_players():
+    d = HeadDB([_player(9857), _player(60019, w=56000), _player(100003), _player(60111, w=56001)])
+    assert newplayers.old_heads(d) == [1, 3]
+    assert newplayers.old_heads(HeadDB([_player(60019)], fields=('Lelh', 'wBIz'))) == []
+
+
+def test_real_save_the_model_counts_the_faceless_players(real_save):
+    m = _model(real_save)
+    assert m.faceless == len(newplayers.old_heads(m.d))
+
+
 def test_nothing_changes_without_heads():
     d = HeadDB([_player(9857), _player(60019, w=56000)])
     assert newplayers.generic_head(d, 1) is None and d.p[1]['pPaD'] == 60019

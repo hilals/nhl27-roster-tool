@@ -216,12 +216,17 @@ def generic_head(d, p, nat=None):
 OLD_HEADS = (60019, 60111)   # earlier versions' silhouette heads for created skaters / goalies; no head in NHL 27
 
 
+def old_heads(d):
+    """The players who still have one of the OLD_HEADS (no face in game)."""
+    if any(t not in d.pf for t in HEAD_TAGS):
+        return []
+    return [i for i in range(d.P.n) if d.player_get(i, 'pPaD') in OLD_HEADS or d.player_get(i, 'CbNl') in OLD_HEADS]
+
+
 def fix_old_heads(d):
     """Give every player who still has one of the OLD_HEADS (created by an earlier version) a generic head of his
     country. Model.save runs it, so rosters made before the fix get faces on their next save. Returns how many."""
-    if any(t not in d.pf for t in HEAD_TAGS):
-        return 0
-    old = [i for i in range(d.P.n) if d.player_get(i, 'pPaD') in OLD_HEADS or d.player_get(i, 'CbNl') in OLD_HEADS]
+    old = old_heads(d)
     for i in old:
         generic_head(d, i, d.player_get(i, 'Lelh') if 'Lelh' in d.pf else None)
     return len(old)

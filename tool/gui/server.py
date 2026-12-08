@@ -63,6 +63,7 @@ def status():
     return {'loaded': m.slot if m else None, 'label': model.slot_label(m.slot) if m else None,
             'edited': len(m.edited) if m else 0, 'pending': len(m.journal.entries) if m else 0,
             'redo': len(m.journal.redo_stack) if m else 0,
+            'faceless': getattr(m, 'faceless', 0) if m else 0,   # players the next save gives a face
             'log': [{'id': i, 'who': w, 'what': c} for i, w, c in m.log][-50:] if m else []}
 
 def jop(m, kind, fn, label=None, players=None, label_fn=None):
