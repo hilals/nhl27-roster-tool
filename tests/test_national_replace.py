@@ -88,6 +88,23 @@ def test_a_spot_sharing_its_link_is_refused():
     assert any('shares its link' in e for e in pv['errors']), pv['errors']
 
 
+
+def test_a_leftover_row_past_the_record_count_does_not_block():
+    """eGlu keeps leftover rows past its record count, and some still carry a live row's key (on a test slot a
+    row of "team 759" holds the key of Leon Muggli's Switzerland juniors spot). They are not roster spots, so the
+    spot is not shared and the change goes through."""
+    m = fresh(); d = m.d; E = d.E
+    last = E.n - 1
+    assert d.get(E, d.ef, last, 'toWX') > 0 and last != NAT_C
+    d.put(E, d.ef, last, 'XSWT', d.get(E, d.ef, NAT_C, 'XSWT'))       # the leftover uses the same key,
+    d.put(E, d.ef, last, 'dXSB', 0)                                    # is on another team
+    E.rec_cnt = last                                                   # ...and sits past the record count
+    d._maps = None
+    pv = ops.national.replace_preview(m, NATIONAL, [[NAT_C, NHL_C]])
+    assert pv['can_apply'] and pv['errors'] == [], pv['errors']
+    ops.national.replace(m, NATIONAL, [[NAT_C, NHL_C]])
+    assert NHL_C in {i for r, _, ps in ops.national._rows(m, NATIONAL - 1) if r < last for i in ps}
+
 OTHER = 201                         # a second national team; its players are ids 66-87, same role layout
 OTHER_C = 66
 
@@ -352,3 +369,33 @@ def test_real_save_replace_on_canada_juniors_changes_one_link(real_save):
     assert inn in ids and out['id'] not in ids
     import lineup
     assert lineup.read_lines(m, CANADA_JUNIORS - 1) is not None              # the lines still read cleanly
+
+
+SWITZERLAND_JUNIORS = 350
+
+
+def test_real_save_muggli_can_be_replaced_on_switzerland_juniors(real_save):
+    """Reported by a user: Leon Muggli's spot on the Switzerland juniors was refused as "shares its link". A
+    leftover roster row past eGlu's record count (team 759) carries his row's key; it is not a roster spot."""
+    import leagueteams
+    m = _model(real_save); d = m.d
+    assert m.club_name(SWITZERLAND_JUNIORS) == 'Switzerland'
+    page = leagueteams.roster_for(m, SWITZERLAND_JUNIORS)
+    muggli = next(p for p in page['players'] if p['last'] == 'Muggli')
+    on = {p['id'] for p in page['players']}
+    inn = next(i for i in range(d.P.n) if i not in on and m.names[i][1] and d.player_get(i, 'wBIz')
+               and m.summary(i)['pos'] in ('LD', 'RD')
+               and not ops.national.replace_preview(m, SWITZERLAND_JUNIORS, [[muggli['id'], i]])['errors'])
+    ops.national.replace(m, SWITZERLAND_JUNIORS, [[muggli['id'], inn]])
+    ids = {p['id'] for p in leagueteams.roster_for(m, SWITZERLAND_JUNIORS)['players']}
+    assert inn in ids and muggli['id'] not in ids
+
+
+def test_real_save_only_leftover_rows_share_keys(real_save):
+    """Below eGlu's record count no two in-use roster rows share a key; every shared key involves a row past it."""
+    from collections import Counter
+    m = _model(real_save); d = m.d; E = d.E
+    used = [r for r in range(E.n) if d.get(E, d.ef, r, 'toWX') > 0]
+    below = Counter(d.get(E, d.ef, r, 'XSWT') for r in used if r < E.rec_cnt)
+    assert max(below.values()) == 1
+    assert any(r >= E.rec_cnt for r in used)                                      # the leftovers this is about
