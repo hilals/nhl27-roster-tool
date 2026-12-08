@@ -15,8 +15,10 @@ function setStatus(s){
   $('#loaded').textContent=s.loaded?('Loaded: '+s.label):'nothing loaded';
   document.body.classList.toggle('noroster',!s.loaded);
   $('#editedCount').textContent=s.edited+' player'+(s.edited==1?'':'s')+' edited';
-  $('#saveBtn').disabled=!s.loaded||!s.edited;$('#discardBtn').disabled=!s.edited;
-  if(!s.edited){confirmSave=false;$('#saveBtn').textContent='Save'}
+  const fl=s.loaded?(s.faceless||0):0;   // players created by an earlier version have no face in game; saving gives them one
+  $('#saveBtn').disabled=!s.loaded||!(s.edited||fl);$('#discardBtn').disabled=!s.edited;
+  if(!s.edited&&!fl){confirmSave=false;$('#saveBtn').textContent='Save'}
+  const fb=$('#faceBanner');if(fb){fb.style.display=fl?'':'none';fb.innerHTML=fl?`<span><b>${fl} created player${fl===1?' has':'s have'} no face in game.</b> They were made with an earlier version of the editor. Press <b>Save</b> to give ${fl===1?'him':'each of them'} one of the game's faces (a backup is made first).</span>`:''}
   $('#reviewBtn').textContent='Review changes ('+(s.pending||0)+')';
   $('#jUndo').disabled=!(s.pending>0);$('#jRedo').disabled=!(s.redo>0);$('#jRevertAll').disabled=!(s.pending>0);
   $('#log').innerHTML=s.log&&s.log.length?'<b>Unsaved changes</b><br>'+s.log.map(l=>esc(l.who)+': '+esc(l.what)).reverse().join('<br>'):'';

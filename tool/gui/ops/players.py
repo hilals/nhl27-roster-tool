@@ -55,7 +55,8 @@ def create(m, spec):
         det = m.detail(newp); dl = ovr - m.summary(newp)['ovr']
         m.edit(newp, {'ovr': ovr, 'attrs': {kk: max(1, min(99, vv + dl)) for kk, vv in det['attrs'].items()}, 'role': role, 'pot': pot})
     m.names[newp] = (first, last)
-    if country is not None: national.set_country(m, newp, country)
+    if country is not None:
+        national.set_country(m, newp, country); newplayers.generic_head(d, newp, country)   # a head of his country's players
     _mark(m, [newp, out], 'Create', f'{first} {last} created, {_label(m, out)} released')
     m.sidx_structural()   # issue #34: a new player record exists and out changed team
     return newp, f'{first} {last} created (#{num}); {_label(m, out)} is now a free agent.'
@@ -88,7 +89,8 @@ def create_free_agent(m, spec):
     if pot: ch['pot'] = pot
     m.edit(newp, ch); m.names[newp] = (first, last)
     country = _country(spec)
-    if country is not None: national.set_country(m, newp, country)
+    if country is not None:
+        national.set_country(m, newp, country); newplayers.generic_head(d, newp, country)   # a head of his country's players
     _mark(m, [newp], 'Create', f'{first} {last} created as a free agent')
     m.sidx_structural()   # issue #34: a new player record exists
     return newp, f'{first} {last} created as a free agent (#{num}). Put him on a team with Trade / Replace on his player page.'
