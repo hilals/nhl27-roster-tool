@@ -186,12 +186,15 @@ def apply_bio(d, p, b, team_idx):
 # portrait for the emulator's portrait override; NHL 27 has no head under those ids (the player shows no face in
 # game) and Faceoff has no portrait override, so created players get a generic head instead.
 GENERIC_HEAD = 100000
+# Heads from WOMEN_HEAD up are the women's generic heads: in the shipped roster only the women's national teams and
+# the PWHL use them, and no men's team does. Created players (men) never get one.
+WOMEN_HEAD = 110000
 HEAD_TAGS = ('pPaD', 'CbNl')
 
 
 def generic_head(d, p, nat=None):
-    """Give player p one of the generic heads real players use, preferring heads of players with nationality `nat`
-    (Lelh). The pick is fixed by his game id, so created players don't all share one face. Returns the head id, or
+    """Give player p one of the men's generic heads real players use (GENERIC_HEAD up to WOMEN_HEAD), preferring
+    heads of players with nationality `nat` (Lelh). The pick is fixed by his game id, so created players don't all share one face. Returns the head id, or
     None when the save has no head field or no generic heads (p is left as he is)."""
     if any(t not in d.pf for t in HEAD_TAGS):
         return None
@@ -199,7 +202,7 @@ def generic_head(d, p, nat=None):
     heads, same = set(), set()
     for i in range(d.P.n):
         h = d.player_get(i, 'pPaD')
-        if i == p or h < GENERIC_HEAD:
+        if i == p or not GENERIC_HEAD <= h < WOMEN_HEAD:
             continue
         heads.add(h)
         if has_nat and d.player_get(i, 'Lelh') == nat:

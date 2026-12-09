@@ -57,6 +57,16 @@ def test_the_pick_follows_the_game_id():
     assert newplayers.generic_head(d, 10) == a        # and the same player always gets the same head
 
 
+def test_never_a_womens_head():
+    # heads from 110000 up are the women's generic heads (women's national teams, PWHL); a Swedish pool had 17 of 144
+    d = HeadDB([_player(110051, 69), _player(110058, 69), _player(100175, 0), _player(60019, 69, w=56000)])
+    assert newplayers.generic_head(d, 3, nat=69) == 100175   # no Swedish men's head: any men's head, never a woman's
+    d = HeadDB([_player(110000 + k, 69) for k in range(20)] + [_player(100003, 69), _player(60019, 69, w=56000)])
+    assert newplayers.generic_head(d, 21, nat=69) == 100003
+    d = HeadDB([_player(110051, 69), _player(60019, 69, w=56000)])
+    assert newplayers.generic_head(d, 1, nat=69) is None and d.p[1]['pPaD'] == 60019
+
+
 def test_fix_old_heads_repairs_only_the_old_ones():
     d = HeadDB([_player(9857, 69), _player(100003, 69), _player(100175, 0), _player(60019, 69, w=56000),
                 _player(60111, 0, w=56001), _player(0)])
@@ -114,13 +124,22 @@ def test_real_save_created_players_get_a_head_of_their_country(real_save, pos):
     newp, _ = ops.create_free_agent(m, {'first': 'Test', 'last': 'Huvud' + pos, 'pos': pos, 'dob': '2008-01-01',
                                         'ovr': 62, 'role': 4 if pos != 'G' else 5, 'pot': 'MED', 'country': str(sweden)})
     h = d.player_get(newp, 'pPaD')
-    assert h >= newplayers.GENERIC_HEAD and d.player_get(newp, 'CbNl') == h
+    assert newplayers.GENERIC_HEAD <= h < newplayers.WOMEN_HEAD and d.player_get(newp, 'CbNl') == h
     assert any(d.player_get(i, 'pPaD') == h and d.player_get(i, 'Lelh') == sweden
                for i in range(d.P.n) if i != newp and m.names[i][1])
 
 
+def _plant_old_heads(d):
+    """Give the test save's created players the heads earlier versions wrote (the test slot was repaired already)."""
+    made = [i for i in range(d.P.n) if d.player_get(i, 'wBIz') >= 56500 and d.player_get(i, 'dXSB') != 0][:6]
+    for i in made:
+        for t in newplayers.HEAD_TAGS: d.player_put(i, t, newplayers.OLD_HEADS[0])
+    return made
+
+
 def test_real_save_old_heads_are_repaired_and_nobody_else_changes(real_save):
     m = _model(real_save); d = m.d
+    _plant_old_heads(d)
     before = [(d.player_get(i, 'pPaD'), d.player_get(i, 'CbNl')) for i in range(d.P.n)]
     old = [i for i, (h, _) in enumerate(before) if h in newplayers.OLD_HEADS]
     assert old and all(d.player_get(i, 'wBIz') >= 56000 for i in old)   # only players the tool created have them
@@ -129,7 +148,7 @@ def test_real_save_old_heads_are_repaired_and_nobody_else_changes(real_save):
         h = d.player_get(i, 'pPaD')
         assert d.player_get(i, 'CbNl') == h
         if i in old:
-            assert h >= newplayers.GENERIC_HEAD
+            assert newplayers.GENERIC_HEAD <= h < newplayers.WOMEN_HEAD
         else:
             assert (h, h) == before[i]
     assert newplayers.fix_old_heads(d) == 0
