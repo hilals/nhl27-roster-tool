@@ -1,6 +1,6 @@
 """Team moves + game lineups on top of gui/model.Model (Stage 2.2 / 2.4 building blocks).
 
-Roster-row facts (eGlu): a team's NHL block = rows with dXSB == team0 and toWX > 0. Each row holds a ZBac key (XSWT) that belongs
+Roster-row facts (eGlu): a team's NHL block = rows with dXSB == team0 in use (toWX > 0, or rostermod.DB.zero_rows). Each row holds a ZBac key (XSWT) that belongs
 to one player, a jersey number (sVRt), a row class QgFs (F 5-10, D/G 1-4), a 'dressed' bit and ~94 one-bit slot columns (line, power play,
 penalty kill, ...). In every well-formed team each slot column is held by exactly ONE row; a lineup is therefore a re-dealing of the team's
 slot bundles over its dressed rows (the way `lines.autolines` does it).
@@ -19,10 +19,10 @@ class Team:
     def p(self, r, tag, v): self.d.put(self.E, self.d.ef, r, tag, v)
     def rows(self, t=None):
         t = self.t if t is None else t
-        return [r for r in range(self.E.n) if self.g(r, 'dXSB') == t and self.g(r, 'toWX') > 0]
+        return [r for r in range(self.E.n) if self.g(r, 'dXSB') == t and self.d.in_use(r)]
     def row_of(self, i, t=None):
         t = self.t if t is None else t
-        rs = [r for r in self.d.roster_row(i, t) if self.g(r, 'toWX') > 0 and self.g(r, 'dXSB') == t]
+        rs = [r for r in self.d.roster_row(i, t) if self.d.in_use(r) and self.g(r, 'dXSB') == t]
         return rs[0] if len(rs) == 1 else None
     def flags(self, r): return [b for b in self.slots if self.g(r, b)]
     def set_flags(self, r, fl):
@@ -101,35 +101,32 @@ def bad_columns(tm):
     return {b: len(held.get(b, [])) for b in ALL_TAGS
             if len(held.get(b, [])) != 1 and not (b in hidden and b not in held)}
 
-# EA's NHL 27 roster leaves Anaheim's line 2 centre set held by nobody: 19 players are dressed and the game fills the set
-# itself during a match. Giving the set to a player (what Repair line spots did before 2026.12.6) makes the game crash at
-# the Ducks' fourth-line faceoff; emptying it again fixed the crash (tested in game on Custom Roster 2, December 2026).
-# team block -> the slot columns that must stay empty (found by tag).
-OPEN_SPOTS = {0: ('dpTD', 'MLME', 'EfuP', 'Ruai', 'PKOo', 'WkPp', 'UVxp', 'MpCv')}
-
-def filled_open_spots(m):
-    """[(team block, [rows holding any of its OPEN_SPOTS])] for the teams where someone holds them."""
-    out = []
-    for t0, tags in OPEN_SPOTS.items():
-        tags = [b for b in tags if b in m.d.ef]
-        if not tags: continue
-        tm = Team(m, t0)
-        rows = [r for r in tm.rows() if any(tm.g(r, b) for b in tags)]
-        if rows: out.append((t0, rows))
+# Repair line spots before 2026.12.6 did not see Mikael Granlund's Anaheim row (its toWX is 0; rostermod.DB.zero_rows), took
+# his line 2 centre spots for empty and gave a second copy of them to another Anaheim row. Games with the Ducks then crashed at
+# the fourth-line faceoff; taking the copy off again fixed it (tested in game on Custom Roster 2, December 2026).
+def zero_row_copies(m):
+    """[(team block, row, [tags])]: the rows that hold a copy of the line spots of a zero row on the same team."""
+    d = m.d; out = []
+    if not hasattr(d, 'zero_rows'): return out
+    for z in sorted(d.zero_rows()):
+        tm = Team(m, d.get(d.E, d.ef, z, 'dXSB'))
+        if not tm.g(z, tm.on): continue           # only a dressed zero row (Granlund's) is trusted over the other holder
+        tags = [b for b in tm.flags(z) if b in ALL_TAGS]
+        for r in tm.rows():
+            c = [b for b in tags if r != z and tm.g(r, b)]
+            if c: out.append((tm.t, r, c))
     return out
 
-def empty_open_spots(m):
-    """Give the OPEN_SPOTS back to nobody. A row left without a visible line spot is taken out of the dressed lineup,
-    as EA's roster has it. Returns the team blocks that were changed."""
+def undo_zero_row_copies(m):
+    """Take the copies of zero_row_copies off (the zero row keeps its spots). A row left without a visible line spot leaves
+    the dressed lineup, as it was before the old repair. Returns the team blocks that were changed."""
     hidden = set(slotmap.OTHER_TAGS); done = []
-    for t0, rows in filled_open_spots(m):
+    for t0, r, tags in zero_row_copies(m):
         tm = Team(m, t0)
-        for r in rows:
-            for b in OPEN_SPOTS[t0]:
-                if b in m.d.ef: tm.p(r, b, 0)
-            if not [b for b in tm.flags(r) if b in ALL_TAGS and b not in hidden]:
-                tm.p(r, tm.on, 0)
-        done.append(t0)
+        for b in tags: tm.p(r, b, 0)
+        if not [b for b in tm.flags(r) if b in ALL_TAGS and b not in hidden]:
+            tm.p(r, tm.on, 0)
+        if t0 not in done: done.append(t0)
     if done: m.d._maps = None
     return done
 

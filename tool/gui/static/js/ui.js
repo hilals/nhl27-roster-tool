@@ -16,11 +16,11 @@ function setStatus(s){
   document.body.classList.toggle('noroster',!s.loaded);
   $('#editedCount').textContent=s.edited+' player'+(s.edited==1?'':'s')+' edited';
   const fl=s.loaded?(s.faceless||0):0;   // players created by an earlier version have no face in game; saving gives them one
-  const os=s.loaded?(s.open_filled||[]):[];   // line spots the game fills itself were filled by an earlier version (crash); saving empties them
+  const os=s.loaded?(s.spot_copies||[]):[];   // an earlier Repair line spots left a second copy of a team's line spots (crash); saving takes it off
   $('#saveBtn').disabled=!s.loaded||!(s.edited||fl||os.length);$('#discardBtn').disabled=!s.edited;
   if(!s.edited&&!fl&&!os.length){confirmSave=false;$('#saveBtn').textContent='Save'}
   const fb=$('#faceBanner');if(fb){fb.style.display=fl?'':'none';fb.innerHTML=fl?`<span><b>${fl} created player${fl===1?' has':'s have'} no face in game.</b> They were made with an earlier version of the editor. Press <b>Fix now</b> to give ${fl===1?'him':'each of them'} one of the game's faces (this saves the roster; a backup is made first).</span><button class="primary fixNow" title="Save the open roster now: fixes this and writes any other unsaved edits (a backup is made first)">Fix now</button>`:''}
-  const sb=$('#spotsBanner');if(sb){sb.style.display=os.length?'':'none';sb.innerHTML=os.length?`<span><b>Games with ${esc(os.join(' and '))} can crash.</b> Repair line spots in an earlier version of the editor filled line spots that the game fills itself during a match. Press <b>Fix now</b> to empty them again, as EA's roster has them (this saves the roster; a backup is made first). The player who held them is scratched.</span><button class="primary fixNow" title="Save the open roster now: fixes this and writes any other unsaved edits (a backup is made first)">Fix now</button>`:''}
+  const sb=$('#spotsBanner');if(sb){sb.style.display=os.length?'':'none';sb.innerHTML=os.length?`<span><b>Games with ${esc(os.join(' and '))} can crash.</b> Repair line spots in an earlier version of the editor gave a second copy of some of the team's line spots to another roster row. Press <b>Fix now</b> to take the copy off again (this saves the roster; a backup is made first). The player on that row is scratched if he has no other line spot.</span><button class="primary fixNow" title="Save the open roster now: fixes this and writes any other unsaved edits (a backup is made first)">Fix now</button>`:''}
   document.querySelectorAll('.fixNow').forEach(b=>b.onclick=()=>fixNow(s));
   $('#reviewBtn').textContent='Review changes ('+(s.pending||0)+')';
   $('#jUndo').disabled=!(s.pending>0);$('#jRedo').disabled=!(s.redo>0);$('#jRevertAll').disabled=!(s.pending>0);

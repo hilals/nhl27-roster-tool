@@ -19,10 +19,6 @@ MAIN_SLOT = 'RosterCustom0'        # the user's main roster; overwriting it alwa
 MAIN_NOTE = {MAIN_SLOT: 'your main roster'}    # the label the roster lists show next to it
 # Team health: the team's line spots are not each held once, so no lineup can be read or set (Repair line spots).
 SPOTS_MIXED = "Line spots are mixed up in the roster, so the lines can't be set"
-# Team health: the team is as EA ships it, with spots the game fills during a match (lineup.OPEN_SPOTS: Anaheim's line 2
-# centre set). It plays fine; filling those spots made the game crash, so the editor doesn't set this team's lines.
-SPOTS_OPEN = ("EA's roster leaves the line 2 centre spots empty and the game fills them during a match, "
-              "so the lines can't be set in the editor (the team plays fine)")
 SAVES = ''; BACKUPS = ''; PORT_DIR = ''; WRITABLE = []; PROTECTED = {}
 BACKUP_KEEP = 10; DEFAULT_BACKUP_KEEP = 10    # backups per source slot kept before they count as "old" (issue #30)
 PATH_INFO = {'ok': False, 'source': 'none'}
@@ -260,7 +256,7 @@ class Model:
         self._loaded_P = d.P.rec_cnt
         self._fp = {}
         self.faceless = len(newplayers.old_heads(self.d))   # created by an earlier version: no face until saved (the page says so)
-        self.open_filled = self._open_filled()               # Repair line spots filled spots the game must fill itself; Save empties them
+        self.spot_copies = self._spot_copies()               # an old Repair line spots copied Granlund's spots (crash); Save undoes it
         self._capture_baseline()
 
     # ---- lookup
@@ -407,12 +403,12 @@ class Model:
         blocks = {t: [] for t in range(32)}
         for r in range(E.n):
             t = d.get(E, d.ef, r, 'dXSB')
-            if t < 32 and d.get(E, d.ef, r, 'toWX') > 0: blocks[t].append(r)
+            if t < 32 and d.in_use(r): blocks[t].append(r)
         occ = {}; norow = {t: [] for t in range(32)}
         for i in range(d.P.n):
             t = d.player_get(i, 'dXSB')
             if not 1 <= t <= 32: continue
-            rs = [r for r in d.roster_row(i) if d.get(E, d.ef, r, 'toWX') > 0]
+            rs = [r for r in d.roster_row(i) if d.in_use(r)]
             if not rs: norow[t - 1].append(i)
             for r in rs: occ.setdefault(r, []).append(i)
         return blocks, occ, norow, on, [b for b in bits if b != on]
@@ -449,11 +445,9 @@ class Model:
         nr = [self.summary(i) for i in norow[t]]
         if rules is None:
             rules = NHL_ROSTER_RULES
-        mixed = self._spots_mixed(blocks[t]); open_ = mixed and self._spots_open(t, blocks[t])
-        # as EA ships it the team dresses one skater less: the game fills the open spots itself (SPOTS_OPEN)
-        issues = health_issues(rules, dsk + (1 if open_ else 0), dg, empty, [x['first'] + ' ' + x['last'] for x in nr], len(players))
-        if mixed:
-            issues = [SPOTS_OPEN if open_ else SPOTS_MIXED] + issues
+        issues = health_issues(rules, dsk, dg, empty, [x['first'] + ' ' + x['last'] for x in nr], len(players))
+        if self._spots_mixed(blocks[t]):
+            issues = [SPOTS_MIXED] + issues
         return players, dsk, dg, issues, nr
 
     def _leftover_row(self, r, on, slots):
@@ -479,24 +473,12 @@ class Model:
         return ("%s has %d empty roster spots. They came with EA's roster and don't affect the lines or games, so there is nothing to fix."
                 % (name, len(loose)))
 
-    def _open_filled(self):
-        """Names of the teams whose lineup.OPEN_SPOTS someone holds (filled by Repair line spots before 2026.12.6)."""
+    def _spot_copies(self):
+        """Names of the teams where a roster row holds a copy of the line spots of the row whose toWX is 0 (Granlund's
+        Anaheim row): left by Repair line spots before 2026.12.6, it crashed games with that team (lineup.zero_row_copies)."""
         import lineup
-        try: return [self.club_name(t + 1) or sync.TEAM_NAME[t] for t, _ in lineup.filled_open_spots(self)]
+        try: return sorted({self.club_name(t + 1) or sync.TEAM_NAME[t] for t, _, _ in lineup.zero_row_copies(self)})
         except Exception: return []
-
-    def _spots_open(self, t, rows):
-        """True when the only spot columns nobody holds are the team's lineup.OPEN_SPOTS and none is doubled: the
-        team is as EA ships it (see SPOTS_OPEN)."""
-        import lineup, slotmap
-        if t not in lineup.OPEN_SPOTS: return False
-        d = self.d; E = d.E; hidden = set(slotmap.OTHER_TAGS); unheld = set()
-        for b in lineup.ALL_TAGS:
-            if b not in d.ef: continue
-            n = sum(d.get(E, d.ef, r, b) for r in rows)
-            if n > 1: return False
-            if n == 0 and b not in hidden: unheld.add(b)
-        return bool(unheld) and unheld <= set(lineup.OPEN_SPOTS[t])
 
     def _spots_mixed(self, rows):
         """True when the team's line spot columns are not each held by exactly one of its roster rows (the rule of
@@ -537,8 +519,7 @@ class Model:
         players.sort(key=lambda s: (order[s['group']], not s['dressed'], -s.get('ovr', 0)))
         note = self._leftover_note(t, idx)
         return {'team': tri, 'players': players, 'not_dressable': nr, 'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues,
-                'lines_readable': SPOTS_MIXED not in issues and SPOTS_OPEN not in issues,   # False: Fix lines / Set lines are refused
-                'spots_open': SPOTS_OPEN in issues,            # as EA ships it: nothing to repair (no Repair line spots button)
+                'lines_readable': SPOTS_MIXED not in issues,   # False: Fix lines / Set lines are refused
                 'notes': [note] if note else []}
 
     def team_by_number(self, n):
@@ -818,8 +799,8 @@ class Model:
         faces = newplayers.fix_old_heads(self.d)   # players created before 2026.12.5 had a head NHL 27 doesn't have (no face in game)
         self.faceless = 0
         import lineup
-        spots = [self.club_name(t + 1) or sync.TEAM_NAME[t] for t in lineup.empty_open_spots(self)]   # crashed the game (lineup.OPEN_SPOTS)
-        self.open_filled = []
+        spots = [self.club_name(t + 1) or sync.TEAM_NAME[t] for t in lineup.undo_zero_row_copies(self)]   # crashed the game
+        self.spot_copies = []
         self.r.save(dest, slot=target, title=None, update_table_crcs=True, update_crc_value=True)
         bad = verify_crc.check(bytes(nhlsave.Roster(dest).db))
         if not verify_crc.check_index(dest): bad = bad + ['INDEX']
@@ -835,7 +816,7 @@ class Model:
         n = len(self.edited); self.snap = {}; self.edited = set(); self.num_snap = {}
         try: ph = ensure_portrait_placeholders(self.d)
         except Exception: ph = 0
-        return {'target': target, 'saved_label': slot_label(target), 'backup': os.path.basename(backup) if backup else None, 'crc_bad': bad, 'players_edited': n, 'placeholders': ph, 'faces': faces, 'open_spots': spots}
+        return {'target': target, 'saved_label': slot_label(target), 'backup': os.path.basename(backup) if backup else None, 'crc_bad': bad, 'players_edited': n, 'placeholders': ph, 'faces': faces, 'spot_copies': spots}
 
 
 # ---- copy a roster / restore from a backup

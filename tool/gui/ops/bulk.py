@@ -12,7 +12,7 @@ def _rows_any(m, i):
     d = m.d; w2k, k2rows = d.maps()
     out = []
     for k in w2k.get(d.player_get(i, 'wBIz'), []):
-        out += [r for r in k2rows.get(k, []) if d.get(d.E, d.ef, r, 'toWX') > 0]
+        out += [r for r in k2rows.get(k, []) if d.in_use(r)]
     return out
 
 def _tname(d, t):

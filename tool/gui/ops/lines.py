@@ -63,12 +63,12 @@ def _one_team_index(m, t0):
     d = m.d; E = d.E
     bits = [f[0] for f in E.fields if f[3] == 1]
     on = bits[66]
-    rows = [r for r in range(E.n) if d.get(E, d.ef, r, 'dXSB') == t0 and d.get(E, d.ef, r, 'toWX') > 0]
+    rows = [r for r in range(E.n) if d.get(E, d.ef, r, 'dXSB') == t0 and d.in_use(r)]
     occ = {}; norow = []
     for i in range(d.P.n):
         if d.player_get(i, 'dXSB') != t0 + 1:
             continue
-        rs = [r for r in d.roster_row(i) if d.get(E, d.ef, r, 'toWX') > 0]
+        rs = [r for r in d.roster_row(i) if d.in_use(r)]
         if not rs:
             norow.append(i)
         for r in rs:

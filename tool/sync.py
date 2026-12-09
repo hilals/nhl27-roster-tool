@@ -42,7 +42,7 @@ class Sync:
     def eg(self, r, tag): return self.d.get(self.d.E, self.d.ef, r, tag)
     def ep(self, r, tag, v): self.d.put(self.d.E, self.d.ef, r, tag, v)
     def block(self, team0):
-        return [r for r in range(self.d.E.n) if self.eg(r, 'dXSB') == team0 and self.eg(r, 'toWX') > 0]
+        return [r for r in range(self.d.E.n) if self.eg(r, 'dXSB') == team0 and self.d.in_use(r)]
 
     def match(self, api):
         """-> (matches {tri: [(dbidx, apirec)]}, unmatched [(tri, rec)], ambiguous [...])"""
@@ -95,7 +95,7 @@ class Sync:
         for tri, lst in matches.items():
             for i, rec in lst:
                 cur = d.player_get(i, 'dXSB') - 1
-                rows = [r for r in d.roster_row(i, cur) if self.eg(r, 'toWX') > 0] if cur >= 0 else []
+                rows = [r for r in d.roster_row(i, cur) if self.d.in_use(r)] if cur >= 0 else []
                 info[i] = dict(rec=rec, tri=tri, target=TRI_TEAM0[tri], cur=cur, row=rows[0] if len(rows) == 1 else None)
         self.build_classes(info)
         w2k, _ = d.maps(); k2w = {k: w for w, ks in w2k.items() for k in ks}
@@ -103,7 +103,7 @@ class Sync:
         for i in range(d.P.n): w2p.setdefault(d.player_get(i, 'wBIz'), i)
         occ = {}
         for r in range(d.E.n):
-            if self.eg(r, 'toWX') > 0: occ[r] = w2p.get(k2w.get(self.eg(r, 'XSWT')))
+            if self.d.in_use(r): occ[r] = w2p.get(k2w.get(self.eg(r, 'XSWT')))
         row_of = {i: x['row'] for i, x in info.items() if x['row'] is not None}
         swaps = []; unplaced = []
         movers = [i for i, x in info.items() if x['target'] != x['cur']]

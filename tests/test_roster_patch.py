@@ -43,6 +43,9 @@ class _FakeDB:
     def get(self, T, f, r, col):
         return 1  # every roster row the fake returns is occupied
 
+    def in_use(self, r):                  # rostermod.DB.in_use; the fake has no row whose toWX is 0
+        return self.get(None, None, r, 'toWX') > 0
+
     def roster_row(self, i, team0=None):     # same signature as rostermod.DB.roster_row
         return self._rows.get(i, [])
 

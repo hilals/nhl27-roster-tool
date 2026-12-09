@@ -92,7 +92,7 @@ def _national_rows(m):
     k2w, w2p = leagueteams._row_players(d)
     out = {}
     for r in range(E.n):
-        if d.get(E, d.ef, r, 'toWX') <= 0:
+        if not d.in_use(r):
             continue
         t = d.get(E, d.ef, r, 'dXSB') + 1
         lg = leagues.league_of(t)
@@ -153,7 +153,7 @@ def _rows(m, t0):
     k2w, w2p = leagueteams._row_players(d)
     out = []
     for r in range(E.n):
-        if d.get(E, d.ef, r, 'dXSB') != t0 or d.get(E, d.ef, r, 'toWX') <= 0:
+        if d.get(E, d.ef, r, 'dXSB') != t0 or not d.in_use(r):
             continue
         k = d.get(E, d.ef, r, 'XSWT')
         w = k2w.get(k)
@@ -185,7 +185,7 @@ def _links(m, key):
     should ignore eGlu rows past the count is still open (rostermod.DB)."""
     d = m.d; E = d.E; L = d.L
     live = min(E.n, E.rec_cnt)
-    rows = [r for r in range(live) if d.get(E, d.ef, r, 'XSWT') == key and d.get(E, d.ef, r, 'toWX') > 0]
+    rows = [r for r in range(live) if d.get(E, d.ef, r, 'XSWT') == key and d.in_use(r)]
     recs = [z for z in range(L.n) if d.get(L, d.lf, z, 'vfEq') == key]
     return rows, recs
 

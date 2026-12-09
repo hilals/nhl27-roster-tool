@@ -104,7 +104,7 @@ def _shared_roster(model, lg, number, t0, rules, on, slots):
     k2w, w2p = _row_players(d)
     players, row_of = [], {}
     for r in range(E.n):
-        if d.get(E, ef, r, 'dXSB') != t0 or d.get(E, ef, r, 'toWX') <= 0:
+        if d.get(E, ef, r, 'dXSB') != t0 or not d.in_use(r):
             continue
         w = k2w.get(d.get(E, ef, r, 'XSWT'))
         if w == 0:
@@ -142,7 +142,7 @@ def _shared_roster(model, lg, number, t0, rules, on, slots):
     issues = []
     if rules is not None:
         empty = sum(1 for r in range(E.n)
-                    if d.get(E, ef, r, 'dXSB') == t0 and d.get(E, ef, r, 'toWX') > 0 and r not in row_of)
+                    if d.get(E, ef, r, 'dXSB') == t0 and d.in_use(r) and r not in row_of)
         issues = health_issues(rules, dsk, dg, empty, [], len(players))
     return {'team': str(number), 'players': players, 'not_dressable': [],
             'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues, 'info_only': True,
@@ -196,7 +196,7 @@ def league_teams(model, league_key, rules=None):
     rows_by, dressed_by, team_rows = {}, {}, {}
     for r in range(E.n):
         t0 = d.get(E, ef, r, 'dXSB')
-        if t0 in band0 and d.get(E, ef, r, 'toWX') > 0:
+        if t0 in band0 and d.in_use(r):
             rows_by[t0] = rows_by.get(t0, 0) + 1
             team_rows.setdefault(t0, []).append(r)
             if d.get(E, ef, r, on):
@@ -209,7 +209,7 @@ def league_teams(model, league_key, rules=None):
             continue
         t0 = t - 1
         players_by[t] = players_by.get(t, 0) + 1
-        rs = [r for r in d.roster_row(i) if d.get(E, ef, r, 'toWX') > 0]
+        rs = [r for r in d.roster_row(i) if d.in_use(r)]
         if rs:
             roster_by[t] = roster_by.get(t, 0) + 1
             if occ is not None:
@@ -306,7 +306,7 @@ def roster_for(model, number, rules=None):
     for i in range(d.P.n):
         if d.player_get(i, 'dXSB') != number:
             continue
-        rs = [r for r in d.roster_row(i) if d.get(E, ef, r, 'dXSB') == t0 and d.get(E, ef, r, 'toWX') > 0]
+        rs = [r for r in d.roster_row(i) if d.get(E, ef, r, 'dXSB') == t0 and d.in_use(r)]
         if not rs:
             norow.append(model.summary(i))
             continue
@@ -326,7 +326,7 @@ def roster_for(model, number, rules=None):
     if rules is not None:
         empty = 0
         for r in range(E.n):
-            if d.get(E, ef, r, 'dXSB') == t0 and d.get(E, ef, r, 'toWX') > 0 and r not in used_rows:
+            if d.get(E, ef, r, 'dXSB') == t0 and d.in_use(r) and r not in used_rows:
                 empty += 1  # a roster row of this team with no own player on it
         names = [s['first'] + ' ' + s['last'] for s in norow]
         issues = health_issues(rules, dsk, dg, empty, names, len(players))

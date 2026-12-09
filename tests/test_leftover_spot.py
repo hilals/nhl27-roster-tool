@@ -23,7 +23,6 @@ class M(LinesModel):
     _leftover_row = model.Model._leftover_row
     _leftover_note = model.Model._leftover_note
     _spots_mixed = model.Model._spots_mixed
-    _spots_open = model.Model._spots_open
 
 
 def team_with_an_empty_spot(dressed=0, spot=False):

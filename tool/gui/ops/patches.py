@@ -203,7 +203,7 @@ def _on_nhl_roster(m, i):
     d = m.d
     if not 1 <= d.player_get(i, 'dXSB') <= 32:
         return False
-    return any(d.get(d.E, d.ef, r, 'toWX') > 0 for r in d.roster_row(i))
+    return any(d.in_use(r) for r in d.roster_row(i))
 
 
 def _resolve(m, patch):

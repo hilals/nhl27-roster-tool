@@ -48,6 +48,9 @@ class FakeDB:
             return self.E.rows[r].get(col, 0)
         raise AssertionError('unexpected table in d.get')
 
+    def in_use(self, r):                  # rostermod.DB.in_use; the fake has no row whose toWX is 0
+        return self.get(self.E, None, r, 'toWX') > 0
+
     def maps(self):                       # same shape as rostermod.DB.maps: (w2k, k2rows)
         return self.w2k, {}
 

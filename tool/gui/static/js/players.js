@@ -143,9 +143,9 @@ async function saveTo(t){
   if(main&&!confirm('That is your MAIN roster. It will be overwritten (its current content is backed up first). Continue?'))return;   // issue #30
   const body={target:t};if(main)body.confirm_main=true;
   try{const r=await api('/api/save',body);setStatus(r);refresh();if(SEL!==null)select(SEL);
-    say(`Saved to ${r.saved_label}. Backup of the old slot: ${r.backup||'none (new slot)'}. CRC check: ${r.crc_bad.length?'FAILED '+r.crc_bad.join(','):'ok'}.${r.faces?' '+r.faces+' created player'+(r.faces===1?'':'s')+' given a face (they had none in game).':''}${r.open_spots&&r.open_spots.length?' Line spots the game fills itself emptied again for '+r.open_spots.join(' and ')+'.':''}`,r.crc_bad.length?'err':'ok')}catch(e){say(e.message,'err')}
+    say(`Saved to ${r.saved_label}. Backup of the old slot: ${r.backup||'none (new slot)'}. CRC check: ${r.crc_bad.length?'FAILED '+r.crc_bad.join(','):'ok'}.${r.faces?' '+r.faces+' created player'+(r.faces===1?'':'s')+' given a face (they had none in game).':''}${r.spot_copies&&r.spot_copies.length?' The second copy of line spots that crashed games was taken off for '+r.spot_copies.join(' and ')+'.':''}`,r.crc_bad.length?'err':'ok')}catch(e){say(e.message,'err')}
 }
-// Fix now (the faceless-players and open-line-spots notices): saves the open roster back to its own slot in one click.
+// Fix now (the faceless-players and copied-line-spots notices): saves the open roster back to its own slot in one click.
 // Unsaved edits would be written too, so the user is asked first when there are any.
 async function fixNow(s){
   if(!s||!s.loaded)return;
