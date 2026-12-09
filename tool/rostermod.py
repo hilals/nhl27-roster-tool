@@ -117,6 +117,56 @@ class DB:
     def find(self, last, first=None):
         return [i for i in range(self.P.n) if self.last(i) == last and (first is None or self.first(i) == first)]
     # ---- roster rows
+    def zero_rows(self):
+        """Roster rows in use although their toWX is 0. toWX is a row's id and in-use rows have one above 0, with one
+        exception: Mikael Granlund's Anaheim row in the shipped NHL 27 roster (row 0 on disk; the game moves it next to the
+        Ducks' block when it saves). It is dressed and holds Line 2 centre and its related spots. Skipping it made Anaheim
+        look broken, and Repair line spots before 2026.12.6 gave a second copy of those spots to another row, which
+        crashed games with the Ducks (tested in game, December 2026).
+        The other toWX 0 rows are spares: about 8000 share the unused key 0, others share their key with the player's
+        real row, and about 310 sit in team block 0 for players of other teams (none of them dressed; many hold old spot
+        columns). A row counts when its key is linked to no other row, its player plays for the row's team, and it is
+        dressed, or (scratched) holds no line spot while the player has no other roster row on that team. So a player
+        whose spare row sits in Anaheim's block does not get it as a second row when he joins the Ducks.
+        In the shipped roster (all three test slots) exactly one row passes: Granlund's."""
+        return {r for r in self._zero_cands() if self._zero_live(r)}
+    def _zero_cands(self):
+        """{row: player} for rows with toWX 0 and a key no other row has, linked to a player (see zero_rows)."""
+        m = self.maps()
+        if getattr(self, '_zero_for', None) is not m:      # the candidates change only with the links
+            w2k, k2rows = m
+            w2i = {self.player_get(i, 'wBIz'): i for i in range(self.P.n)}
+            k2w = {k: w for w, ks in w2k.items() for k in ks}
+            g = lambda r, tag: self.get(self.E, self.ef, r, tag)
+            self._zero_cand = {rs[0]: w2i[k2w[k]] for k, rs in k2rows.items()
+                               if len(rs) == 1 and k2w.get(k) in w2i and g(rs[0], 'toWX') == 0}
+            # the same player's other rows on that team (see _zero_live, in_use)
+            self._zero_other = {z: [r for k in w2k.get(self.player_get(i, 'wBIz'), []) for r in k2rows.get(k, [])
+                                    if r != z and g(r, 'dXSB') == g(z, 'dXSB')] for z, i in self._zero_cand.items()}
+            self._spare_cand = {r: z for z, rs in self._zero_other.items() for r in rs}
+            bits = [f[0] for f in self.E.fields if f[3] == 1]
+            self._on = bits[66]; self._spots = [b for b in bits if b != self._on]
+            self._zero_for = m
+        return self._zero_cand
+    def _row_dressed(self, r): return self.get(self.E, self.ef, r, self._on)
+    def _row_spots(self, r): return any(self.get(self.E, self.ef, r, b) for b in self._spots)
+    def _zero_live(self, z):
+        """True when candidate z counts as a roster row (see zero_rows); the player's team and the row are read live."""
+        i = self._zero_cands().get(z)
+        if i is None or self.player_get(i, 'dXSB') != self.get(self.E, self.ef, z, 'dXSB') + 1: return False
+        if self._row_dressed(z): return True
+        return not self._row_spots(z) and not any(self.get(self.E, self.ef, r, 'toWX') > 0 for r in self._zero_other[z])
+    def in_use(self, r):
+        """True for a roster row in use: toWX above 0, or a row of zero_rows(). Not in use either: a row of the player
+        of a dressed zero row on the same team that is not dressed and holds no line spot. Repair line spots before
+        2026.12.6 left Granlund such a second Anaheim row (it gave him Hamblin's row); counted, it made Granlund hold two
+        rows, so the Ducks' lines could not be read or set."""
+        if self.get(self.E, self.ef, r, 'toWX') <= 0:
+            return self._zero_live(r)
+        self._zero_cands()
+        z = self._spare_cand.get(r)
+        if z is None or not self._row_dressed(z) or not self._zero_live(z): return True
+        return bool(self._row_dressed(r) or self._row_spots(r))
     def maps(self):
         if self._maps is None:
             w2k = {}

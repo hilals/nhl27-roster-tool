@@ -1,7 +1,7 @@
 """Repair line spots: a team whose line spot columns are mixed up (lineup.bad_columns) gets them back in order, so its
-lines can be read and set again. The shipped NHL 27 roster has the three shapes tested here: spots nobody holds that
-are one player's set (ANA), and doubled spots that all come from one extra row of a player of another team (OTT) or
-an empty row (UTA). Synthetic roster only (tests/synthetic_db.py: team 0 = rows/players 0-21, 20-21 are scratch)."""
+lines can be read and set again. Shapes tested here: spots nobody holds that are one player's set (no team in the shipped
+NHL 27 roster; before 2026.12.6 the editor took ANA for one, see test_zero_row.py), and doubled spots that all come from
+one extra row of a player of another team (OTT) or an empty row (UTA). Synthetic roster only (tests/synthetic_db.py: team 0 = rows/players 0-21, 20-21 are scratch)."""
 import os
 import sys
 

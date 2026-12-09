@@ -183,7 +183,7 @@ def _row_blocks(m, i):
     out = set()
     for k in w2k.get(d.player_get(i, 'wBIz'), ()):
         for r in k2rows.get(k, ()):
-            if d.get(d.E, d.ef, r, 'toWX') > 0:
+            if d.in_use(r):
                 out.add(d.get(d.E, d.ef, r, 'dXSB'))
     return out
 
@@ -237,7 +237,7 @@ def _first_empty_row(m, target, g):
     z = {d.get(L, d.lf, zi, 'vfEq'): zi for zi in range(L.rec_cnt)}
     best = None
     for r in range(d.E.n):
-        if d.get(d.E, d.ef, r, 'dXSB') != t0 or d.get(d.E, d.ef, r, 'toWX') <= 0:
+        if d.get(d.E, d.ef, r, 'dXSB') != t0 or not d.in_use(r):
             continue
         k = d.get(d.E, d.ef, r, 'XSWT')
         if not k or k not in z or d.get(L, d.lf, z[k], 'ykFq') != 0:
@@ -258,7 +258,7 @@ def _occupied_rows(d):
     z = {d.get(L, d.lf, zi, 'vfEq'): zi for zi in range(L.rec_cnt)}
     occ = {}
     for r in range(d.E.n):
-        if d.get(d.E, d.ef, r, 'toWX') <= 0:
+        if not d.in_use(r):
             continue
         k = d.get(d.E, d.ef, r, 'XSWT')
         if not k or k not in z:
@@ -498,7 +498,7 @@ def move_preview(m, pid, target):
 
 def _active_rows(m, i):
     d = m.d
-    return [r for r in d.roster_row(i) if d.get(d.E, d.ef, r, 'toWX') > 0]
+    return [r for r in d.roster_row(i) if d.in_use(r)]
 
 def _spot_setup(m, pid):
     """(team number, Team, farm team number or None) for a player on an NHL team without a roster row; raises otherwise."""

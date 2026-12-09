@@ -48,7 +48,7 @@ def spots(m, i):
     shipped saves some keys reach thousands of unused rows of a team."""
     d = m.d
     if not team_of(m, i): return []
-    return [r for r in d.roster_row(i) if d.get(d.E, d.ef, r, 'toWX') > 0]
+    return [r for r in d.roster_row(i) if d.in_use(r)]
 
 
 def set_number(m, i, n):

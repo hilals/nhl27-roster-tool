@@ -256,6 +256,7 @@ class Model:
         self._loaded_P = d.P.rec_cnt
         self._fp = {}
         self.faceless = len(newplayers.old_heads(self.d))   # created by an earlier version: no face until saved (the page says so)
+        self.spot_copies = self._spot_copies()               # an old Repair line spots copied Granlund's spots (crash); Save undoes it
         self._capture_baseline()
 
     # ---- lookup
@@ -402,12 +403,12 @@ class Model:
         blocks = {t: [] for t in range(32)}
         for r in range(E.n):
             t = d.get(E, d.ef, r, 'dXSB')
-            if t < 32 and d.get(E, d.ef, r, 'toWX') > 0: blocks[t].append(r)
+            if t < 32 and d.in_use(r): blocks[t].append(r)
         occ = {}; norow = {t: [] for t in range(32)}
         for i in range(d.P.n):
             t = d.player_get(i, 'dXSB')
             if not 1 <= t <= 32: continue
-            rs = [r for r in d.roster_row(i) if d.get(E, d.ef, r, 'toWX') > 0]
+            rs = [r for r in d.roster_row(i) if d.in_use(r)]
             if not rs: norow[t - 1].append(i)
             for r in rs: occ.setdefault(r, []).append(i)
         return blocks, occ, norow, on, [b for b in bits if b != on]
@@ -471,6 +472,13 @@ class Model:
             return "%s has one empty roster spot. It came with EA's roster and doesn't affect the lines or games, so there is nothing to fix." % name
         return ("%s has %d empty roster spots. They came with EA's roster and don't affect the lines or games, so there is nothing to fix."
                 % (name, len(loose)))
+
+    def _spot_copies(self):
+        """Names of the teams where a roster row holds a copy of the line spots of the row whose toWX is 0 (Granlund's
+        Anaheim row): left by Repair line spots before 2026.12.6, it crashed games with that team (lineup.zero_row_copies)."""
+        import lineup
+        try: return sorted({self.club_name(t + 1) or sync.TEAM_NAME[t] for t, _, _ in lineup.zero_row_copies(self)})
+        except Exception: return []
 
     def _spots_mixed(self, rows):
         """True when the team's line spot columns are not each held by exactly one of its roster rows (the rule of
@@ -790,6 +798,9 @@ class Model:
             os.utime(backup, None)   # copytree keeps the slot's old mtime; stamp it so backups sort newest-first by when they were made (issue #30)
         faces = newplayers.fix_old_heads(self.d)   # players created before 2026.12.5 had a head NHL 27 doesn't have (no face in game)
         self.faceless = 0
+        import lineup
+        spots = [self.club_name(t + 1) or sync.TEAM_NAME[t] for t in lineup.undo_zero_row_copies(self)]   # crashed the game
+        self.spot_copies = []
         self.r.save(dest, slot=target, title=None, update_table_crcs=True, update_crc_value=True)
         bad = verify_crc.check(bytes(nhlsave.Roster(dest).db))
         if not verify_crc.check_index(dest): bad = bad + ['INDEX']
@@ -805,7 +816,7 @@ class Model:
         n = len(self.edited); self.snap = {}; self.edited = set(); self.num_snap = {}
         try: ph = ensure_portrait_placeholders(self.d)
         except Exception: ph = 0
-        return {'target': target, 'saved_label': slot_label(target), 'backup': os.path.basename(backup) if backup else None, 'crc_bad': bad, 'players_edited': n, 'placeholders': ph, 'faces': faces}
+        return {'target': target, 'saved_label': slot_label(target), 'backup': os.path.basename(backup) if backup else None, 'crc_bad': bad, 'players_edited': n, 'placeholders': ph, 'faces': faces, 'spot_copies': spots}
 
 
 # ---- copy a roster / restore from a backup

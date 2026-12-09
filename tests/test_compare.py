@@ -45,6 +45,9 @@ class FakeDB:
             return self.E.rows[r].get(col, 0)
         raise AssertionError('unexpected table in d.get')
 
+    def in_use(self, r):                  # rostermod.DB.in_use; the fake has no row whose toWX is 0
+        return self.get(self.E, None, r, 'toWX') > 0
+
     def player_get(self, i, tag):
         if tag == 'dXSB':
             return self.players[i][0]

@@ -24,6 +24,9 @@ Built, still to check in game:
   yet cannot be written.
 - The 7 tables NHL 27 added (59 instead of 52) are not decoded.
 - Line rewrites are refused for teams whose line spots are mixed up in the roster until Repair line spots has run.
+- Roster rows with `toWX` 0: EA's roster has one in use (Granlund's Anaheim row) and about 310 spare ones in team
+  block 0 that are never dressed. The editor counts the one by a rule (rostermod.DB.zero_rows), not by knowing what the
+  game reads; what `toWX` means is still open.
 - Portraits: Faceoff has no portrait override, so custom pictures do not show in game.
 - Records past a table's record count:
   - **Players (ubPc): answered (issue 21).** On a test slot, 4355 records sit past the count. 4109 of them have no
