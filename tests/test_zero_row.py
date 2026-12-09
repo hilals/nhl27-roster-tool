@@ -106,7 +106,7 @@ def test_the_copy_an_old_repair_made_is_found_and_repaired():
     assert lineup.zero_row_copies(m) == [(0, 20, tags)]
     pv = ops.spots_repair_preview(m, 1)
     assert pv['can_apply'] and pv['changes'] == len(tags) + 1
-    assert 'has a leftover copy of %d of' % len(tags) in pv['steps'][0]
+    assert "holds a copy of %d of Test05 Skater05's line spots" % len(tags) in pv['steps'][0]
     m.journal.begin('lines'); ops.spots_repair(m, 1); m.journal.commit()
     assert readable(m) and spots(m, 20) == [] and get(m, 20, on(m)) == 0
     assert spots(m, r) == tags and get(m, r, on(m)) == 1           # the zero row keeps its spots
@@ -140,3 +140,19 @@ def test_a_leftover_second_row_of_that_player_is_ignored():
     assert readable(m)
     put(m, 20, on(m), 1)                                          # dressed, it is a roster row again
     assert m.d.in_use(20)
+
+
+def test_a_copy_spread_over_two_rows_by_later_lines_is_repaired():
+    # the old repair's copy, then lines set in the old editor moved part of it (line 2 centre) to another row
+    m = one()
+    r = zero(m); tags = _old_repair(m, r)
+    moved = [b for b in tags if b in lineup.F_TAGS]
+    assert moved
+    for b in moved: put(m, 20, b, 0); put(m, 21, b, 1)
+    put(m, 21, on(m), 1)
+    assert sorted(row for _, row, _ in lineup.zero_row_copies(m)) == [20, 21]
+    pv = ops.spots_repair_preview(m, 1)
+    assert pv['can_apply'] and len(pv['steps']) == 2 and all('holds a copy of' in s for s in pv['steps'])
+    m.journal.begin('lines'); ops.spots_repair(m, 1); m.journal.commit()
+    assert readable(m) and spots(m, r) == tags
+    assert not get(m, 20, on(m)) and not get(m, 21, on(m)) and spots(m, 20) == spots(m, 21) == []

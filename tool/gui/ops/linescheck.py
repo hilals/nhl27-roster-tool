@@ -345,8 +345,9 @@ def lines_repair(m, team_id):
 #   - every doubled spot has one roster row in common, and that row's player is not on the team (or the row is empty):
 #     that row gives the doubled spots up and leaves the dressed lineup; each spot keeps its other holder.
 #     (OTT and UTA in the shipped NHL 27 roster: Rasmus Ekstrom's row, an empty row.)
-#     When one of the two rows is the team's row whose toWX is 0 (rostermod.DB.zero_rows), the other row gives them up:
-#     it holds the copy that Repair line spots before 2026.12.6 made of Granlund's Anaheim spots, which crashed the game.
+#   - doubled spots that are a copy of the spots of the team's row whose toWX is 0 (rostermod.DB.zero_rows): Repair line
+#     spots before 2026.12.6 made that copy of Granlund's Anaheim spots (it crashed the game), and lines set afterwards
+#     may have spread it over several rows. The copy comes off those rows; a row left without a spot leaves the lineup.
 #   - the spots nobody holds are one player's set (exactly one even-strength or goalie spot among them): they go to the
 #     best player of that position group on the team who has a roster row but no line spot, who is dressed.
 #     (No team in the shipped roster: before 2026.12.6 the editor did not see Granlund's row and filled ANA's line 2
@@ -368,6 +369,27 @@ def _spot_plan(m, t0):
     dressed = {r for r in rows if tm.g(r, on)}
     dup = [b for b in lineup.ALL_TAGS if bad.get(b, 1) > 1]
     none = [b for b in lineup.ALL_TAGS if b in bad and bad[b] == 0]
+    copies = [(r, tags) for t, r, tags in lineup.zero_row_copies(m) if t == t0]
+    if dup and copies and set(dup) <= {b for _, tags in copies for b in tags}:
+        # Repair line spots before 2026.12.6 copied the spots of the row whose toWX is 0 (Granlund's Anaheim row) to
+        # another row, and lines set afterwards may have spread the copy over several rows. The copy comes off; the zero
+        # row keeps its spots (lineup.undo_zero_row_copies does the same when the roster is saved).
+        hidden = set(slotmap.OTHER_TAGS)
+        z = next((r for r in rows if r in d.zero_rows() and tm.g(r, on)), None)
+        zname = label(z) if z is not None and who.get(z) is not None else 'the row whose id is 0'
+        for r, tags in copies:
+            out['writes'] += [(r, b, 0) for b in tags]
+            whose = ('An empty roster row' if who.get(r) is None else
+                     "%s's second roster row" % label(r) if who.get(r) == who.get(z) else "%s's roster row" % label(r))
+            st = ("%s holds a copy of %d of %s's line spots, left by Repair line spots in an earlier version (it crashes "
+                  "games). The repair removes the copy" %(whose, len(tags), zname))
+            rest = [b for b in tm.flags(r) if b in lineup.ALL_TAGS and b not in hidden and b not in tags]
+            if r in dressed and not rest:
+                out['writes'].append((r, on, 0)); dressed.discard(r)
+                st += ' and takes that row out of the dressed lineup'
+            out['steps'].append(st + '.')
+            if who.get(r) is not None: out['players'].append(who[r])
+        dup = []
     if dup:
         import collections
         cnt = collections.Counter(r for b in dup for r in held[b])
@@ -377,9 +399,6 @@ def _spot_plan(m, t0):
                              'which holder of each spot to keep')
             return out
         extra = [r for r in common if not mine(r)]
-        zero = [r for r in common if r in (d.zero_rows() if hasattr(d, 'zero_rows') else ()) and tm.g(r, on)]
-        if not extra and len(common) == 2 and len(zero) == 1:        # the old repair's copy of Granlund's spots
-            extra = [r for r in common if r not in zero]
         if not extra:
             out['reason'] = ('every doubled line spot is also held by %s, who plays for this team, so the editor cannot tell '
                              'whose spots they are' % label(common[0]))
@@ -390,10 +409,8 @@ def _spot_plan(m, t0):
         r0 = extra[0]
         out['writes'] += [(r0, b, 0) for b in dup]
         rest = [b for b in tm.flags(r0) if b in lineup.ALL_TAGS and b not in dup]
-        if who.get(r0) is None: whose = 'An empty roster row'
-        elif zero and who.get(zero[0]) == who[r0]: whose = "%s's other roster row (left by an older Repair line spots)" % label(r0)
-        elif mine(r0): whose = "%s's roster row" % label(r0)
-        else: whose = "%s's roster row (he plays for %s)" % (label(r0), _team_label(m, d.player_get(who[r0], 'dXSB')))
+        whose = ("%s's roster row (he plays for %s)" % (label(r0), _team_label(m, d.player_get(who[r0], 'dXSB')))
+                 if who.get(r0) is not None else 'An empty roster row')
         team = m.club_name(t0 + 1) or 'this team'
         s = '%s has a leftover copy of %d of %s\'s line spots. The repair removes the copy' % (whose, len(dup), team)
         if r0 in dressed and not rest:
