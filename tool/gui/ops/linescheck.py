@@ -65,6 +65,9 @@ def _advice(issues, offered, editable, spots=None):
         if spots and spots['ok']:
             return ('Repair line spots fixes this: ' + ' '.join(spots['steps']) +
                     ' After that the lines can be set again (Fix lines, Edit lines, Daily Faceoff).')
+        if spots and spots.get('open'):
+            return ('This team is fine in game: ' + spots['reason'][0].upper() + spots['reason'][1:] +
+                    ". Because of that its lines can't be set in the editor.")
         return ("The editor can't repair this team's line spots automatically: " + (spots['reason'] if spots else 'unknown layout') +
                 '. Until they are repaired its lines can\'t be set.')
     if offered:
@@ -343,9 +346,8 @@ def lines_repair(m, team_id):
 #   - every doubled spot has one roster row in common, and that row's player is not on the team (or the row is empty):
 #     that row gives the doubled spots up and leaves the dressed lineup; each spot keeps its other holder.
 #     (OTT and UTA in the shipped NHL 27 roster: Rasmus Ekstrom's row, an empty row.)
-#   - the spots nobody holds are one player's set (exactly one even-strength or goalie spot among them): they go to the
-#     best player of that position group on the team who has a roster row but no line spot, who is dressed.
-#     (ANA in the shipped roster: the line 2 centre set goes to James Hamblin.)
+#   - spots nobody holds are NOT repaired (ANA in the shipped roster: its line 2 centre set). The game fills them during a
+#     match, and giving them to a player made the game crash (lineup.OPEN_SPOTS), so the team stays as EA ships it.
 # Only the one-bit spot columns and the dressed bit of those rows are written; no row is moved, added or removed.
 
 def _spot_plan(m, t0):
@@ -393,28 +395,15 @@ def _spot_plan(m, t0):
         out['steps'].append(s)
         if who.get(r0) is not None: out['players'].append(who[r0])
     if none:
+        # Spots nobody holds are left alone: EA's roster leaves Anaheim's line 2 centre set empty on purpose and the game
+        # fills it during a match; giving it to a player made the game crash (lineup.OPEN_SPOTS). Nothing is guessed.
         ev = [b for b in none if b in lineup.F_TAGS or b in lineup.D_TAGS or b in lineup.G_TAGS]
-        if len(ev) != 1:
-            out['reason'] = ('the %d line spots nobody holds are not one player\'s set (%d even-strength or goalie spots among them), '
-                             'so the editor cannot tell who should get them' % (len(none), len(ev)))
-            return out
-        g = 'F' if ev[0] in lineup.F_TAGS else ('D' if ev[0] in lineup.D_TAGS else 'G')
-        taken = {r for r, *_ in out['writes']}
-        free = [r for r in rows if mine(r) and r not in taken and lineup.group(m.summary(who[r])['pos']) == g
-                and not [b for b in tm.flags(r) if b in lineup.ALL_TAGS]]
-        if not free:
-            out['reason'] = ('nobody holds %s and its %d related spots, and no %s on the team has a roster spot without a line spot '
-                             'to take them' % (lineup.slot_name(ev[0]), len(none) - 1, {'F': 'forward', 'D': 'defenceman', 'G': 'goalie'}[g]))
-            return out
-        r1 = max(free, key=lambda r: m.summary(who[r]).get('ovr', 0))
-        s1 = m.summary(who[r1])
-        out['writes'] += [(r1, b, 1) for b in none]
-        s = 'Give the %d line spots nobody holds (%s and its related spots) to %s (%s %s), who has a roster spot but no line spot' % (
-            len(none), lineup.slot_name(ev[0]), label(r1), s1['pos'], s1.get('ovr'))
-        if r1 not in dressed:
-            out['writes'].append((r1, on, 1)); dressed.add(r1); s += ', and dress him'
-        out['steps'].append(s + '.')
-        out['players'].append(who[r1])
+        what = ('%s and its %d related spots' % (lineup.slot_name(ev[0]), len(none) - 1) if len(ev) == 1
+                else '%d line spots' % len(none))
+        out['open'] = True
+        out['reason'] = ("nobody holds %s. EA's roster leaves them empty and the game fills them during a match; "
+                         "giving them to a player makes the game crash, so the editor leaves them empty" % what)
+        return out
     if len(dressed) != 20:
         out['reason'] = 'after the repair %d players would be dressed instead of 20' % len(dressed)
         return out

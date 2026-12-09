@@ -16,9 +16,11 @@ function setStatus(s){
   document.body.classList.toggle('noroster',!s.loaded);
   $('#editedCount').textContent=s.edited+' player'+(s.edited==1?'':'s')+' edited';
   const fl=s.loaded?(s.faceless||0):0;   // players created by an earlier version have no face in game; saving gives them one
-  $('#saveBtn').disabled=!s.loaded||!(s.edited||fl);$('#discardBtn').disabled=!s.edited;
-  if(!s.edited&&!fl){confirmSave=false;$('#saveBtn').textContent='Save'}
+  const os=s.loaded?(s.open_filled||[]):[];   // line spots the game fills itself were filled by an earlier version (crash); saving empties them
+  $('#saveBtn').disabled=!s.loaded||!(s.edited||fl||os.length);$('#discardBtn').disabled=!s.edited;
+  if(!s.edited&&!fl&&!os.length){confirmSave=false;$('#saveBtn').textContent='Save'}
   const fb=$('#faceBanner');if(fb){fb.style.display=fl?'':'none';fb.innerHTML=fl?`<span><b>${fl} created player${fl===1?' has':'s have'} no face in game.</b> They were made with an earlier version of the editor. Press <b>Save</b> to give ${fl===1?'him':'each of them'} one of the game's faces (a backup is made first).</span>`:''}
+  const sb=$('#spotsBanner');if(sb){sb.style.display=os.length?'':'none';sb.innerHTML=os.length?`<span><b>Games with ${esc(os.join(' and '))} can crash.</b> Repair line spots in an earlier version of the editor filled line spots that the game fills itself during a match. Press <b>Save</b> to empty them again, as EA's roster has them (a backup is made first). The player who held them is scratched.</span>`:''}
   $('#reviewBtn').textContent='Review changes ('+(s.pending||0)+')';
   $('#jUndo').disabled=!(s.pending>0);$('#jRedo').disabled=!(s.redo>0);$('#jRevertAll').disabled=!(s.pending>0);
   $('#log').innerHTML=s.log&&s.log.length?'<b>Unsaved changes</b><br>'+s.log.map(l=>esc(l.who)+': '+esc(l.what)).reverse().join('<br>'):'';

@@ -101,6 +101,38 @@ def bad_columns(tm):
     return {b: len(held.get(b, [])) for b in ALL_TAGS
             if len(held.get(b, [])) != 1 and not (b in hidden and b not in held)}
 
+# EA's NHL 27 roster leaves Anaheim's line 2 centre set held by nobody: 19 players are dressed and the game fills the set
+# itself during a match. Giving the set to a player (what Repair line spots did before 2026.12.6) makes the game crash at
+# the Ducks' fourth-line faceoff; emptying it again fixed the crash (tested in game on Custom Roster 2, December 2026).
+# team block -> the slot columns that must stay empty (found by tag).
+OPEN_SPOTS = {0: ('dpTD', 'MLME', 'EfuP', 'Ruai', 'PKOo', 'WkPp', 'UVxp', 'MpCv')}
+
+def filled_open_spots(m):
+    """[(team block, [rows holding any of its OPEN_SPOTS])] for the teams where someone holds them."""
+    out = []
+    for t0, tags in OPEN_SPOTS.items():
+        tags = [b for b in tags if b in m.d.ef]
+        if not tags: continue
+        tm = Team(m, t0)
+        rows = [r for r in tm.rows() if any(tm.g(r, b) for b in tags)]
+        if rows: out.append((t0, rows))
+    return out
+
+def empty_open_spots(m):
+    """Give the OPEN_SPOTS back to nobody. A row left without a visible line spot is taken out of the dressed lineup,
+    as EA's roster has it. Returns the team blocks that were changed."""
+    hidden = set(slotmap.OTHER_TAGS); done = []
+    for t0, rows in filled_open_spots(m):
+        tm = Team(m, t0)
+        for r in rows:
+            for b in OPEN_SPOTS[t0]:
+                if b in m.d.ef: tm.p(r, b, 0)
+            if not [b for b in tm.flags(r) if b in ALL_TAGS and b not in hidden]:
+                tm.p(r, tm.on, 0)
+        done.append(t0)
+    if done: m.d._maps = None
+    return done
+
 def _tag_rows(tm):
     """tag -> row for every slot column that is held, or None when a visible column is not held exactly once (see bad_columns).
     Hidden columns nobody holds are left out of the map; set_all leaves them untouched (fix-lines-hidden-columns)."""

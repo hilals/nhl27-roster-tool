@@ -24,6 +24,8 @@ Built, still to check in game:
   yet cannot be written.
 - The 7 tables NHL 27 added (59 instead of 52) are not decoded.
 - Line rewrites are refused for teams whose line spots are mixed up in the roster until Repair line spots has run.
+- Anaheim's lines can't be set in the editor. EA's roster leaves its line 2 centre set held by nobody, and the game
+  fills it during a match. Giving the set to a player (Repair line spots before 2026.12.6) crashed games with the Ducks.
 - Portraits: Faceoff has no portrait override, so custom pictures do not show in game.
 - Records past a table's record count:
   - **Players (ubPc): answered (issue 21).** On a test slot, 4355 records sit past the count. 4109 of them have no

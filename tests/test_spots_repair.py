@@ -1,7 +1,8 @@
 """Repair line spots: a team whose line spot columns are mixed up (lineup.bad_columns) gets them back in order, so its
-lines can be read and set again. The shipped NHL 27 roster has the three shapes tested here: spots nobody holds that
-are one player's set (ANA), and doubled spots that all come from one extra row of a player of another team (OTT) or
-an empty row (UTA). Synthetic roster only (tests/synthetic_db.py: team 0 = rows/players 0-21, 20-21 are scratch)."""
+lines can be read and set again. The shipped NHL 27 roster has three shapes: doubled spots that all come from one extra
+row of a player of another team (OTT) or an empty row (UTA), which are repaired, and spots nobody holds (ANA's line 2
+centre set), which are left alone: the game fills them during a match, and giving them to a player made the game crash
+at the Ducks' fourth-line faceoff (lineup.OPEN_SPOTS; tested in game, December 2026). Synthetic roster only (tests/synthetic_db.py: team 0 = rows/players 0-21, 20-21 are scratch)."""
 import os
 import sys
 
@@ -54,19 +55,19 @@ def test_a_clean_team_has_nothing_to_repair():
     assert pv['can_apply'] is False and 'nothing to repair' in pv['reason']
 
 
-def test_spots_nobody_holds_go_to_a_free_player_of_that_position_who_is_then_dressed():
+def test_spots_nobody_holds_are_left_alone():
     m = one()
     lost = spot_flags(m, 0)                              # row 0: a dressed forward's whole set of spots
     for b in lost: put(m, 0, b, 0)
     put(m, 0, on_tag(m), 0)                              # ... and he no longer dresses: 19 dressed
     assert not readable(m)
+    before = bytes(m.d.db)
     pv = ops.spots_repair_preview(m, 1)
-    assert pv['can_apply'] and pv['undoable'] and pv['changes'] == len(lost) + 1
-    ev = next(b for b in lost if b in lineup.F_TAGS)
-    assert pv['steps'][0].startswith('Give the %d line spots nobody holds (%s and its related spots) to ' % (len(lost), lineup.slot_name(ev)))
-    assert pv['steps'][0].endswith(', and dress him.')
-    apply(m)
-    assert readable(m)
+    assert pv['can_apply'] is False and pv['changes'] == 0
+    assert "the game fills them during a match; giving them to a player makes the game crash" in pv['reason']
+    with pytest.raises(ValueError, match="can't repair the line spots"):
+        ops.spots_repair(m, 1)
+    assert bytes(m.d.db) == before
 
 
 def test_doubled_spots_from_a_row_of_another_teams_player_are_taken_off_that_row():
@@ -117,8 +118,8 @@ def test_doubled_spots_without_one_common_row_are_refused():
 
 def test_a_failed_repair_changes_nothing(monkeypatch):
     m = one()
-    for b in spot_flags(m, 0): put(m, 0, b, 0)
-    put(m, 0, on_tag(m), 0)
+    for b in spot_flags(m, 1): put(m, 21, b, 1)          # a repairable shape: another team's player holds a copy
+    m.d.player_put(21, 'dXSB', 3)
     before = bytes(m.d.db)
     monkeypatch.setattr(lineup, 'check_team', lambda m_, t: ['column XvAa held 2x'])
     m.journal.begin('lines')
@@ -166,9 +167,41 @@ def test_the_team_list_flags_mixed_up_line_spots():
     assert model.SPOTS_MIXED == "Line spots are mixed up in the roster, so the lines can't be set"
 
 
-def test_the_lines_report_offers_the_repair():
+def test_the_lines_report_explains_spots_nobody_holds():
     m = one()
     for b in spot_flags(m, 0): put(m, 0, b, 0)
     put(m, 0, on_tag(m), 0)
     t = next(t for t in ops.lines_check(m, 'nhl')['teams'] if t['number'] == 1)
-    assert t['spots_repair'] is True and t['advice'].startswith('Repair line spots fixes this: Give the ')
+    assert t['spots_repair'] is False
+    assert t['advice'].startswith('This team is fine in game: Nobody holds ')
+    assert t['advice'].endswith(". Because of that its lines can't be set in the editor.")
+
+
+def _fill_open_spots(m, r):
+    """What Repair line spots did to Anaheim before 2026.12.6: one row gets the open spots and is dressed."""
+    for b in lineup.OPEN_SPOTS[0]: put(m, r, b, 1)
+    put(m, r, on_tag(m), 1)
+
+
+def test_open_spots_filled_by_an_old_repair_are_found_and_emptied():
+    m = one()                                            # the synthetic team 0 is Anaheim's block
+    tags = lineup.OPEN_SPOTS[0]
+    holders = [r for r in lineup.Team(m, 0).rows() if any(m.d.get(m.d.E, m.d.ef, r, b) for b in tags)]
+    for r in holders:
+        for b in tags: put(m, r, b, 0)
+    assert lineup.filled_open_spots(m) == []
+    _fill_open_spots(m, 20)                              # row 20: a scratch player gets them, as Hamblin did
+    assert lineup.filled_open_spots(m) == [(0, [20])]
+    assert lineup.empty_open_spots(m) == [0]
+    assert spot_flags(m, 20) == [] and not m.d.get(m.d.E, m.d.ef, 20, on_tag(m))   # nothing left: scratched again
+    assert lineup.filled_open_spots(m) == [] and lineup.empty_open_spots(m) == []
+
+
+def test_emptying_open_spots_keeps_a_player_who_has_other_spots_dressed():
+    m = one()
+    keep = [b for b in spot_flags(m, 0) if b not in lineup.OPEN_SPOTS[0]]
+    assert keep
+    for b in lineup.OPEN_SPOTS[0]: put(m, 0, b, 1)
+    lineup.empty_open_spots(m)
+    assert spot_flags(m, 0) == keep and m.d.get(m.d.E, m.d.ef, 0, on_tag(m)) == 1
+    assert all(not m.d.get(m.d.E, m.d.ef, r, b) for r in lineup.Team(m, 0).rows() for b in lineup.OPEN_SPOTS[0])
