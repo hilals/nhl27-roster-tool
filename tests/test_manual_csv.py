@@ -103,14 +103,15 @@ def test_changeset_carries_the_league_keys_and_the_other_table():
     teams = _teams(m, _players(m, 0, 22), _players(m, 22, 44), _players(m, 44, 66))
     cs = manual_csv.SOURCES['liiga']().changeset(m, teams)   # matches: nothing to do
     assert (cs.source, cs.league, cs.changes, cs.unmatched) == ('liiga', 'liiga', [], [])
-    t1 = _players(m, 0, 22) + [_sp('Zoe Newforward', 'RW')]
+    t1 = _players(m, 1, 22) + [_sp('Zoe Newforward', 'RW')]      # one forward leaves the file: his row is Zoe's
     teams = _teams(m, t1, _players(m, 22, 44), None)
     p = ahl_sync.plan(m, teams, source_key='qmjhl', league='qmjhl')
     assert len(p['adds']) == 1
     assert p['adds'][0]['rating'] == {'ovr': 54, 'role': 5, 'pot': 'LOW', 'from': 'formula'}
     cs = manual_csv.SOURCES['qmjhl']().changeset(m, teams)
     assert (cs.source, cs.league) == ('qmjhl', 'qmjhl')
-    assert [c.kind for c in cs.changes] == ['add'] and cs.changes[0].player == 'Zoe Newforward'
+    acts = [c for c in cs.changes if c.kind != 'note']
+    assert [c.kind for c in acts] == ['add'] and acts[0].player == 'Zoe Newforward'
 
 
 # ---------------------------------------------------------------- routes

@@ -83,18 +83,19 @@ def test_an_unmatched_source_player_becomes_a_move_when_linked(linkfile):
     source team) instead of a creation. The linked player sits on a club
     with no section in the file, so nothing else in the plan moves."""
     m = fresh()
-    t1 = _players(m, 0, 22) + [_sp('Zoe Newforward', 'RW', '1996-01-01')]
+    t1 = _players(m, 1, 22) + [_sp('Zoe Newforward', 'RW', '1996-01-01')]    # one forward leaves the file: his row is Zoe's
     teams = _teams(m, t1, _players(m, 22, 44), None)      # no section for Club037
+    acts = lambda cs: [c for c in cs.changes if c.kind != 'note']       # the unlisted forward is only a note
     cs = ahl_sync.changeset(m, teams)
-    assert [c.kind for c in cs.changes] == ['add'] and cs.unmatched[0]['name'] == 'Zoe Newforward'
+    assert [c.kind for c in acts(cs)] == ['add'] and cs.unmatched[0]['name'] == 'Zoe Newforward'
     links_mod.link_player('ahl', 'Zoe Newforward', 'Test45 Skater45')   # 44 sits on Club037
     cs = ahl_sync.changeset(m, teams)
-    assert [c.kind for c in cs.changes] == ['move'] and cs.changes[0].player_id == 44
-    assert cs.changes[0].detail == 'Club037 -> Club001' and cs.unmatched == []
+    assert [c.kind for c in acts(cs)] == ['move'] and acts(cs)[0].player_id == 44
+    assert acts(cs)[0].detail == 'Club037 -> Club001' and cs.unmatched == []
     # unlinking restores the creation
     assert links_mod.unlink_player('ahl', 'Zoe Newforward') is True
     cs = ahl_sync.changeset(m, teams)
-    assert [c.kind for c in cs.changes] == ['add'] and cs.unmatched[0]['name'] == 'Zoe Newforward'
+    assert [c.kind for c in acts(cs)] == ['add'] and cs.unmatched[0]['name'] == 'Zoe Newforward'
 
 
 def test_a_link_beats_the_name_matcher(linkfile):
@@ -374,9 +375,10 @@ def test_links_routes_search_and_link_and_unlink(srv, linkfile):
 def test_sync_preview_route_dailyfaceoff_from_the_recorded_copy(srv, real_save):
     """The same generic preview serves Daily Faceoff (the recorded copy in
     data/dfo_cache.json; skipped on CI): stable ids in changeset order, the
-    per-source actionable kinds (line / injury), and no writes."""
+    per-source actionable kinds (line / injury; the plan's add / remove / note changes are informational), and no writes."""
     import model
     import server as servermod
+    from ops.sync_ops import ACTIONABLE_KINDS
     _dfo_source_or_skip()
     orig_saves = model.SAVES
     model.SAVES = os.path.dirname(real_save)
@@ -387,9 +389,13 @@ def test_sync_preview_route_dailyfaceoff_from_the_recorded_copy(srv, real_save):
         code, r = req(srv, '/api/sync/preview?source=dailyfaceoff')
         assert code == 200 and r['ok'] is True and (r['source'], r['league']) == ('dailyfaceoff', 'nhl'), r
         assert [c['id'] for c in r['changes']] == ['c%03d' % i for i in range(len(r['changes']))]
+        # the DFO changeset also carries the line plan's 'filled' / 'dropped' notes as informational
+        # 'add' / 'remove' changes (sources/dailyfaceoff.py note_kind); only line and injury are actionable
         for c in r['changes']:
-            assert c['kind'] in ('line', 'injury', 'note')
-            assert c['actionable'] == (c['kind'] in ('line', 'injury'))
+            assert c['kind'] in base.CHANGE_KINDS
+            assert c['actionable'] == (c['kind'] in ACTIONABLE_KINDS['dailyfaceoff'])
+        assert {c['kind'] for c in r['changes'] if c['actionable']} <= {'line', 'injury'}
+        assert not any(c['actionable'] for c in r['changes'] if c['kind'] in ('add', 'remove', 'note'))
         assert isinstance(r['info'], dict)
         assert not m.edited and m.journal.entries == []
     finally:

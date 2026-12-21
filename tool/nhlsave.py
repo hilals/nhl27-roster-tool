@@ -1,5 +1,5 @@
 """NHL 27 roster save container: chunk chain + LZ4 frame + EA DB."""
-import struct, lz4.block as lb, xxhash, json, os, shutil
+import struct, lz4.block as lb, xxhash, json, os, shutil, re
 
 MAGIC = b'\x04\x22\x4d\x18'
 
@@ -206,11 +206,24 @@ def reindex(index, old_chunks, new_chunks):
                 struct.pack_into('<4Q', b, k + 32, flag, ne - ns, ns, ne)
     return bytes(b)
 
+def slot_name_of(raw, fallback):
+    """The slot name stored in a NAME file. A slot saved by another platform or emulator can carry a trailing
+    newline, NUL bytes or spaces, so take just the RosterCustom<digits> part; if there is none, the NAME text with
+    that padding stripped, and if that is empty too, the fallback (the folder name). Issue: Save failed with
+    'slot names must keep the same length' because the raw NAME text was compared to the target slot."""
+    text = raw.decode('latin1') if isinstance(raw, (bytes, bytearray)) else str(raw)
+    m = re.search(r'RosterCustom\d+', text)
+    return m.group(0) if m else (text.strip(' \t\r\n\x00') or fallback)
+
+# The INDEX entry that names the slot starts with a zero-padded 32-byte name; the other entries are the game's
+# own __SaveLoad* records, which never carry the slot name.
+INDEX_NAME_LEN = 32
+
 class Roster:
     """A RosterCustomN save: DATA chunk list, decoded DB in .db (mutable bytearray)."""
     def __init__(self, folder):
         self.folder = folder
-        self.name = open(os.path.join(folder, 'NAME'), 'rb').read().decode()
+        self.name = slot_name_of(open(os.path.join(folder, 'NAME'), 'rb').read(), os.path.basename(os.path.normpath(folder)))
         self.index = open(os.path.join(folder, 'INDEX'), 'rb').read()
         d = open(os.path.join(folder, 'DATA'), 'rb').read()
         self.chunks = read_chunks(d, self.index)
@@ -264,11 +277,9 @@ class Roster:
                     continue        # the target slot keeps its own PS5 metadata (see above)
                 if os.path.isdir(s): shutil.copytree(s, os.path.join(out, f), dirs_exist_ok=True)
         name = self.name
-        idx = bytearray(idx)
+        idx = bytearray(rename_in_index(bytes(idx), slot))     # whatever slot name the INDEX carries, it must be this slot's
         if slot != old:
-            assert len(slot) == len(old), 'slot names must keep the same length'
-            idx = bytearray(bytes(idx).replace(old.encode(), slot.encode()))
-            name = name.replace(old, slot)
+            name = slot
         open(os.path.join(out, 'DATA'), 'wb').write(data)
         open(os.path.join(out, 'INDEX'), 'wb').write(bytes(idx))
         open(os.path.join(out, 'NAME'), 'wb').write(name.encode())
@@ -277,6 +288,26 @@ class Roster:
             patch_sfo(out_sfo, slot, title)
         return len(data)
 
+
+def rename_in_index(idx, new):
+    """INDEX with the entry that names the slot (a zero-padded 32-byte name RosterCustom<digits>) renamed to new.
+    A name of a different length is written by padding that field again; nothing else in INDEX moves. (Used to be
+    a same-length text replace over the whole file, keyed on the NAME file's text.)"""
+    n = new.encode('latin1')
+    if len(n) >= INDEX_NAME_LEN:
+        raise ValueError('slot name %r is too long for the INDEX name field (%d bytes at most)' % (new, INDEX_NAME_LEN - 1))
+    b = bytearray(idx); pos = 0
+    while pos + INDEX_NAME_LEN <= len(b):
+        if re.fullmatch(rb'RosterCustom\d+', bytes(b[pos:pos + INDEX_NAME_LEN]).rstrip(b'\0')):
+            b[pos:pos + INDEX_NAME_LEN] = n.ljust(INDEX_NAME_LEN, b'\0')
+        pos += 0x50 if len(b) == 320 else _extent_entry_len(b, pos)
+    return bytes(b)
+
+def _extent_entry_len(b, pos):
+    """Size of the extent-layout INDEX entry at pos (48-byte header + n x 32-byte extents), never less than 48."""
+    if pos + 40 > len(b): return len(b) - pos or 48
+    n_ext = struct.unpack_from('<Q', b, pos + 32)[0]
+    return 48 + 32 * n_ext if 48 + 32 * n_ext <= len(b) - pos else len(b) - pos
 
 def patch_sfo(path, slot, title=None):
     """Point param.sfo at the new save-slot directory (and optionally the display title)."""

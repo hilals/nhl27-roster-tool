@@ -814,6 +814,7 @@ class Model:
         self._loaded_P = self.d.P.rec_cnt
         self._capture_baseline()
         n = len(self.edited); self.snap = {}; self.edited = set(); self.num_snap = {}
+        self.log = []     # the footer's "Unsaved changes" list: what was just written is no longer unsaved
         try: ph = ensure_portrait_placeholders(self.d)
         except Exception: ph = 0
         return {'target': target, 'saved_label': slot_label(target), 'backup': os.path.basename(backup) if backup else None, 'crc_bad': bad, 'players_edited': n, 'placeholders': ph, 'faces': faces, 'spot_copies': spots}
@@ -829,7 +830,8 @@ def list_backups():
     for n in os.listdir(BACKUPS):
         d = os.path.join(BACKUPS, n)
         if all(os.path.isfile(os.path.join(d, f)) for f in ('DATA', 'INDEX', 'NAME')):
-            try: slot = open(os.path.join(d, 'NAME'), 'rb').read().decode()
+            # read like nhlsave.Roster does (#131): a NAME with a newline or NUL padding still names its slot
+            try: slot = nhlsave.slot_name_of(open(os.path.join(d, 'NAME'), 'rb').read(), '')
             except Exception: slot = ''
             size = 0
             for f in ('DATA', 'INDEX', 'NAME'):

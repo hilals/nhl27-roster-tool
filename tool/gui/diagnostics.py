@@ -40,12 +40,26 @@ def _lib(name):
     except Exception as e:
         return 'MISSING (%s: %s)' % (type(e).__name__, e)
 
+# A packaged build can write "<version>+<commit>" here (the Linux AppImage build of the sister tool does); source
+# checkouts and today's Windows build have no such file, so the bundle says "(not recorded)".
+BUILD_ID_PATH = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'BUILD_ID')
+
+def _build_id():
+    """Which build this is, so a bundle can say whether it came from the build that has a given fix. Only a short
+    version+commit token is accepted: anything else in the file is treated as not recorded."""
+    try:
+        s = open(BUILD_ID_PATH, encoding='utf8').read().strip()
+    except OSError:
+        return '(not recorded)'
+    return s if re.fullmatch(r'[0-9A-Za-z.+_-]{1,80}', s) else '(not recorded)'
+
 def _versions_text():
     txt = '\n'.join([
         'NHL 27 Roster Editor - diagnostics',
         'Created: ' + time.strftime('%Y-%m-%d %H:%M:%S'),
         '',
         'Tool version:  ' + version.__version__,
+        'Build:         ' + _build_id(),
         'Python:        ' + platform.python_version() + '  (' + sys.executable + ')',
         'Platform:      ' + platform.platform(),
         'lz4:           ' + _lib('lz4'),
@@ -76,6 +90,19 @@ def _config_text():
         lines += ['', 'config.json:', redact(cfg).rstrip()]
     return '\n'.join(lines)
 
+def _slot_files_text(src):
+    """How the open slot's NAME file and INDEX look, as printable text: the slot name (and anything stuck to it)
+    and the first 32 bytes of INDEX. Slot names only, no save content. Added because a Save failed on one
+    platform's slot with 'slot names must keep the same length' and the bundle could not show why."""
+    def show(b): return repr(bytes(b))[1:]
+    try:
+        name = open(os.path.join(src, 'NAME'), 'rb').read()
+        idx = open(os.path.join(src, 'INDEX'), 'rb').read()
+        return ['NAME file:     %d bytes %s' % (len(name), show(name[:48])),
+                'INDEX:         %d bytes, starts %s' % (len(idx), show(idx[:32]))]
+    except OSError as e:
+        return ['NAME / INDEX:  could not be read (%s)' % type(e).__name__]
+
 def _selftest_text(m):
     lines = [
         'lz4 import:    ' + _lib('lz4'),
@@ -99,6 +126,7 @@ def _selftest_text(m):
     if not os.path.isfile(os.path.join(src, 'DATA')):
         lines.append('CRC check:     could not run - slot folder %s is not on disk anymore' % redact(src))
         return '\n'.join(lines)
+    lines += _slot_files_text(src)
     try:
         bad = verify_crc.check(bytes(nhlsave.Roster(src).db))
         if not verify_crc.check_index(src):
@@ -119,6 +147,7 @@ def collect(m=None, log=()):
     ]
     manifest = ['Diagnostics bundle - created ' + time.strftime('%Y-%m-%d %H:%M:%S'),
                 'Tool version: ' + version.__version__,
+                'Build: ' + _build_id(),
                 'This bundle contains no save data: no player names, ratings or roster rows.', '',
                 'Files:']
     manifest += ['%s  (%d bytes)' % (fn, len(text)) for fn, text in entries]

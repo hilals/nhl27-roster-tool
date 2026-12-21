@@ -27,7 +27,7 @@ def _nk(s): return eaattr._nk(s)
 
 def _spare_fas(m, g, near_ovr):
     """Spare free agents of position group `g` (issue #13): release()'s pool
-    rule - a named player with a rating row (kind 'S'), on no team, not yet
+    rule - a named player with a rating row (a skater's or, since issue #122, a goalie's), on no team, not yet
     bound to any roster row (his wBIz is absent from ZBac), young enough to
     be one (born 1996+, the release() rule) - sorted by overall closeness to
     `near_ovr` (ties by player id, so min-by-closeness picks the same first
@@ -36,10 +36,21 @@ def _spare_fas(m, g, near_ovr):
     d = m.d; L = d.L
     keyed = {d.get(L, d.lf, zi, 'ykFq') for zi in range(L.rec_cnt)}
     pool = [p for p in range(d.P.n)
-            if m.names[p][1] and d.player_get(p, 'dXSB') == 0 and m.rows(p)[0] == 'S'
+            if m.names[p][1] and d.player_get(p, 'dXSB') == 0 and m.rows(p)[0] is not None
             and d.player_get(p, 'wBIz') not in keyed
             and G_(m.summary(p)['pos']) == g and d.player_get(p, 'qFnd') + 1900 >= 1996]
     return sorted(pool, key=lambda p: (abs(m.summary(p).get('ovr', 0) - near_ovr), p))
+
+RETIRE_OVR = 40     # issue #122: the lowest overall the editor accepts (model.edit: 40-99)
+
+def _lowest_rating(m, i):
+    """Set player i's overall to the lowest the editor allows (a retiree: the game's season-time free-agent signings go by
+    rating). -> a sentence to append to the move message. A player without a rating row keeps what he has, and says so."""
+    try:
+        ch = [c for c in m.edit(i, {'ovr': RETIRE_OVR}) if c.startswith('overall')]
+    except ValueError as e:
+        return ' Rating left as it was: %s.' % e
+    return ' Rating set to the lowest (%s).' % ch[0] if ch else ' Rating was already the lowest.'
 
 def _has_row(m, i):
     t = m.d.player_get(i, 'dXSB')

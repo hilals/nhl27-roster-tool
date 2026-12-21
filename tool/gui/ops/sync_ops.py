@@ -1,7 +1,7 @@
 """Real-NHL-roster check, create-missing, DFO sync and the saved API snapshot (issue #3: moved from ops.py)."""
 import os, time, shutil
 import sync, eaattr, nhlapi
-from .common import TOOL, G_, _label, _has_row, _mark
+from .common import TOOL, G_, _label, _has_row, _mark, _lowest_rating, _same_kind
 from .lines import lines_state, set_lines
 from .transfers import trade, replace, _bump_in, _set_owner, _went, move_to
 from . import numbers, myratings
@@ -66,6 +66,42 @@ def real_rosters(refresh=True):
         info['warning'] = 'No saved NHL roster snapshot found. Run the check with an internet connection to download current rosters.'
     return {}, info
 
+def _swap_cands(m, x, T, tri, cur_tri, real, g, near, taken=()):
+    """Players on NHL team T (`tri`) that x (group g, overall `near`) may swap places with: same position group, on an NHL
+    roster row, and not on this team's real list. rank 0 = his real team is x's current team (both end up right), rank 1 =
+    on no real NHL list at all (a leftover). A player who belongs to another NHL team is never pushed out. Within a rank the
+    same kind of player comes first (centre for centre, winger for winger): the mover takes over his partner's line spot, so
+    a centre swapped with a winger would end up on a wing slot. -> [(rank, (other kind, overall gap), id)]"""
+    d = m.d; out = []; xpos = m.summary(x)['pos']
+    for p in range(d.P.n):
+        if p == x or p in taken or not m.names[p][1] or d.player_get(p, 'dXSB') != T or real.get(p) == tri: continue
+        if G_(m.summary(p)['pos']) != g or not _has_row(m, p): continue
+        r = real.get(p); rank = 0 if (r and r == cur_tri) else (1 if r is None else 2)
+        if rank == 2: continue
+        ps = m.summary(p)
+        out.append((rank, (not _same_kind(xpos, ps['pos']), abs(ps.get('ovr', 0) - near)), p))
+    return out
+
+
+def _inherited_spots_note(teams):
+    """One move-log line naming the NHL teams (tri codes) whose players took over another player's line spot in a move,
+    so the user knows to sync lines from Daily Faceoff. '' when no NHL team was touched."""
+    teams = sorted(set(t for t in teams if t))
+    if not teams: return ''
+    return ('Line spots: %s took over the line spot of whoever left, so a new player may sit on a lower line than he deserves. '
+            'Run Sync with Daily Faceoff (Tools tab) to set those teams\' lines.' % ', '.join(teams))
+
+def _mark_stuck(m, rows):
+    """Rows of kind 'move' that the last Apply could not place (m._stuck, see apply_moves) become kind 'stuck' with the reason."""
+    stuck = getattr(m, '_stuck', {})
+    for row in rows:
+        s = stuck.get(row.get('id')) if row['kind'] == 'move' else None
+        if s and s['to'] == row['team']: row.update(kind='stuck', status='cannot place', why=s['why'])
+
+def _is_parked(d, x, T):
+    """x is a real player of NHL team T who sits on its AHL affiliate (owned by T)."""
+    return d.player_get(x, 'dXSB') > 32 and d.player_get(x, 'dbBW') == T
+
 def realcheck(m, refresh=True):
     """Real NHL rosters (downloaded fresh each time, saved snapshot as fallback) vs the open roster: who is not on his real NHL team.
     Also remembers who is out injured (Daily Faceoff, saved copy) so a move sends injured players down before healthy ones."""
@@ -103,9 +139,95 @@ def realcheck(m, refresh=True):
             parked = cur_t > 32 and d.player_get(i, 'dbBW') == T1      # on the affiliate of his real team: the game's NHL team has no free roster row for him
             out.append({'team': tri, 'id': i, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': cur, 'status': 'parked' if parked else 'wrong team',
                         'kind': 'parked' if parked else 'move', 'injured': i in m._injured})
+    # a move the last Apply could not place (the club has no roster row for him, or its farm club has no free row to take the
+    # leftover) will fail again until the roster changes: show it apart, so "needs a move" can reach 0. It stays tickable to retry.
+    _mark_stuck(m, out)
+    # pass 2: a real player parked on the farm team can be called up when his NHL team has a leftover on a roster row (a
+    # player on no real NHL list) of the same position group to swap with. Without one he stays parked: nobody real goes down.
+    claimed = set()
+    for row in sorted((r for r in out if r['kind'] == 'parked'), key=lambda r: -(m.summary(r['id']).get('ovr') or 0)):
+        x = row['id']; T = sync.TRI_TEAM0[row['team']] + 1; s = m.summary(x)
+        c = _swap_cands(m, x, T, row['team'], None, m._real, G_(s['pos']), s.get('ovr') or 60, claimed)
+        if not c: continue
+        y = min(c)[2]; claimed.add(y); ys = m.summary(y)
+        row.update(kind='callup', status='call up', swap_id=y, swap_name=_label(m, y), swap_pos=ys['pos'], swap_ovr=ys.get('ovr'))
+    leftovers = sum(1 for p in range(d.P.n) if 1 <= d.player_get(p, 'dXSB') <= 32 and m.names[p][1] and p not in m._real and _has_row(m, p))
+    m._release = set()
+    rel_note = ''
+    if _snapshot_trustworthy(api, info):
+        out += _release_rows(m)
+    elif api:
+        rel_note = 'Release offers are off: they need the NHL rosters downloaded in the last %d hours and all 32 teams complete.' % RELEASE_MAX_AGE_H
     if inj_warn:
         info = {**info, 'warning': ((info.get('warning') or '') + ' ' + inj_warn).strip()}
-    return {'checked': n, 'not_on_team': out, 'injured': len(m._injured), **info}
+    return {'checked': n, 'not_on_team': out, 'injured': len(m._injured), 'leftovers': leftovers, 'release_note': rel_note, **info}
+
+
+RELEASE_MAX_AGE_H = 12     # issue #122: how old the NHL snapshot may be before it can justify releasing anyone
+RELEASE_MIN_AGE = 34       # issue #122: only sorts the offers (34+ under Release, younger under Free agents on a team); retiring is the user's call
+
+def _snapshot_trustworthy(api, info):
+    """True when `api` is complete (32 teams, none short) and fresh: downloaded just now, or the saved copy is young.
+    Issue #122: a stale or partial list would call a newly signed player a leftover, so no release is offered then."""
+    if len(api) != 32 or any(len(pl) < 18 for pl in api.values()): return False
+    if info.get('source') == 'live': return True
+    try: return time.time() - os.path.getmtime(API_TXT) < RELEASE_MAX_AGE_H * 3600
+    except OSError: return False
+
+def _ahl_unlisted(m):
+    """Ids of NHL-owned players on a farm team the AHL file covers but does not list (the AHL sync leaves them with a note)."""
+    try:
+        from sources import ahl as ahl_src, ahl_sync
+        teams = ahl_src.AhlSource().fetch_teams()
+        return {n['id'] for n in ahl_sync.plan(m, teams)['notes'] if n.get('unlisted')} if teams else set()
+    except Exception:
+        return set()
+
+def _release_rows(m):
+    """Issue #122: players the real NHL lists do not carry and who look retired or gone: on a game NHL roster row (a
+    "leftover"), or owned by an NHL club on a farm team the AHL file covers but does not list. The game has no retirement
+    field, so "retired" means the free agents. Two groups, by age: RELEASE_MIN_AGE+ are 'release' (retired), younger ones are
+    'freeagent' (a real free agent such as Laine, still sitting on a team: the sync would otherwise swap him onto whichever
+    team its incoming player left). Anyone still on a Daily Faceoff page (healthy or hurt) is left alone, and every
+    row is only an offer: the user ticks who goes. Sets m._release to the offered ids."""
+    from dfo_match import norm
+    from sources import dailyfaceoff
+    d = m.d; listed, _ = dailyfaceoff.listed_names(refresh=False); farm = _ahl_unlisted(m); rows = []
+    for p in range(d.P.n):
+        if not m.names[p][1] or p in m._real: continue
+        t = d.player_get(p, 'dXSB')
+        on_nhl = 1 <= t <= 32 and _has_row(m, p)
+        if not (on_nhl or p in farm): continue
+        name = m.names[p][0] + ' ' + m.names[p][1]
+        if norm(name) in listed: continue
+        s = m.summary(p)
+        retired = s['age'] >= RELEASE_MIN_AGE
+        if not retired and not on_nhl: continue      # a young NHL-owned player on a farm team is a prospect, not a free agent
+        where = s['team'] or s.get('club') or 'free agent'
+        if s.get('parent'): where += ' (property of %s)' % s['parent']
+        rows.append({'team': 'free agents', 'id': p, 'name': name, 'pos': s['pos'], 'api_id': None, 'where': where, 'age': s['age'],
+                     'ovr': s.get('ovr'), 'status': 'release' if retired else 'free agent', 'kind': 'release' if retired else 'freeagent'})
+        m._release.add(p)
+    return rows
+
+def apply_releases(m, ids, retire=False):
+    """Release the ticked players to the free agents (issue #122). Re-checks each against a fresh look at the open roster
+    first: an id the check no longer offers is skipped, never released. A spare free agent takes each vacated roster row
+    (the issue #13 move engine); one with no spare of that position is reported as failed. With `retire`, each player actually
+    released also gets the lowest overall, so the game's free-agent signings do not pick him up again: the user's own choice per
+    batch, never decided by age; only the players released here are touched, never a failed one. Nothing is saved."""
+    realcheck(m, refresh=False)
+    offered = m._release; log = []; failed = []; done = 0
+    for x in [int(i) for i in ids]:
+        lab = _label(m, x)
+        if x not in offered: failed.append(lab + ': not offered for release any more (he is on a real list now, or the NHL data is out of date). Run the check again.'); continue
+        try: msg = move_to(m, x, 0)
+        except ValueError as e: failed.append('%s: %s' % (lab, e)); continue
+        done += 1
+        if retire: msg += _lowest_rating(m, x)
+        log.append('%s: %s' % (lab, msg))
+    m.d._maps = None
+    return {'moved': done, 'renumbered': 0, 'lines': log, 'failed': failed}
 
 
 def _num(rec):
@@ -133,34 +255,32 @@ def apply_moves(m, ids):
     on that team who does not belong there (preferably the one whose real team is the mover's current team, so both end up right). Nothing is saved."""
     if getattr(m, '_real', None) is None: realcheck(m, refresh=False)
     real = m._real; d = m.d; sel = [int(x) for x in ids]; log = []; failed = []; done = 0
+    stuck = m.__dict__.setdefault('_stuck', {})                  # {player id: {'to': tri, 'why': text}}: moves that could not be placed
     team0 = [d.player_get(p, 'dXSB') for p in range(d.P.n)]      # who changed team, for the numbers afterwards
     real_num = getattr(m, '_real_num', {}) or {}; renum = 0
     for x in sel:
         lab = _label(m, x); tri = real.get(x)
         if not tri: failed.append(lab + ': not matched to a real NHL team'); continue
-        T = sync.TRI_TEAM0[tri] + 1; C = d.player_get(x, 'dXSB')
+        T = sync.TRI_TEAM0[tri] + 1; C = d.player_get(x, 'dXSB'); stuck.pop(x, None)
         if C == T:
             if x in real_num and d.player_get(x, 'sVRt') != real_num[x]: renum += 1     # number only: set below
             else: log.append('%s: already on %s by now, nothing to do.' % (lab, tri))
             continue
         g = G_(m.summary(x)['pos']); cur_tri = sync.TEAM_NAME.get(C - 1) if 1 <= C <= 32 else None; near = m.summary(x).get('ovr', 60)
-        cands = []
-        for p in range(d.P.n):
-            if p == x or not m.names[p][1] or d.player_get(p, 'dXSB') != T or real.get(p) == tri: continue
-            if G_(m.summary(p)['pos']) != g or not _has_row(m, p): continue
-            r = real.get(p); rank = 0 if (r and r == cur_tri) else (1 if r is None else 2)
-            if rank == 2: continue          # belongs on another NHL team: do not push him to a wrong team
-            cands.append((rank, abs(m.summary(p).get('ovr', 0) - near), p))
+        cands = _swap_cands(m, x, T, tri, cur_tri, real, g, near)
+        if not cands and _is_parked(d, x, T):
+            # a real player on the farm team is only called up in place of a leftover; with none he stays, nobody real goes down
+            failed.append('%s: stays on the farm team: nobody on the NHL roster of %s is missing from the real list to swap with' % (lab, tri)); continue
         if not cands:
             try: note = _bump_in(m, x, tri, g, real)
-            except Exception as e: failed.append('%s → %s: %s' % (lab, tri, e)); continue
+            except Exception as e: failed.append('%s → %s: %s' % (lab, tri, e)); stuck[x] = {'to': tri, 'why': str(e)}; continue
             done += 1; log.append(note); continue
         y = min(cands)[2]; ty = d.player_get(y, 'dXSB'); swap = _has_row(m, x)
         try:
             trade(m, x, y) if swap else replace(m, y, x)
             A = _ahl(m); _set_owner(m, A, [x, y])          # x is now owned by his NHL team; y by whatever team he landed on
         except ValueError as e:
-            failed.append('%s: %s' % (lab, e)); continue
+            failed.append('%s: %s' % (lab, e)); stuck[x] = {'to': tri, 'why': str(e)}; continue
         done += 1
         log.append('%s: %s, swapped with %s: %s.%s' % (lab, _went(m, A, x, C), _label(m, y), _went(m, A, y, ty),
                                                         " Each took the other's line spot." if swap else ''))
@@ -170,6 +290,8 @@ def apply_moves(m, ids):
     moved = [p for p in range(d.P.n) if p >= len(team0) or d.player_get(p, 'dXSB') != team0[p]]
     nlog = _settle_real(m, [d.player_get(p, 'dXSB') for p in moved + sel], sel, newcomers=set(moved))
     if nlog: log.append('Numbers: ' + '; '.join(nlog) + '.')
+    note = _inherited_spots_note(sync.TEAM_NAME.get(d.player_get(p, 'dXSB') - 1) for p in moved if 1 <= d.player_get(p, 'dXSB') <= 32)
+    if note: log.append(note)
     return {'moved': done, 'renumbered': renum, 'lines': log, 'failed': failed}
 
 
@@ -359,6 +481,22 @@ def dfo_apply(m, tris):
 
 
 # ---------------- AHL roster sync (issue #19, plan item 19)
+def _creator_pos(pos):
+    """The position the player creator wants (C / LW / RW / LD / RD / G) for a source position. A source may give only the
+    group: 'D' becomes a left defenceman and a generic 'F' (the feed's fallback, 195 of the 840 players in a fetched file)
+    a centre. It used to fall through to 'LD', so every created forward was a defenceman on a defenceman's roster row."""
+    from ratings_policy import group_of
+    if pos in ('C', 'LW', 'RW', 'LD', 'RD', 'G'): return pos
+    g = group_of(pos)
+    return 'G' if g == 'G' else ('LD' if g == 'D' else 'C')
+
+def _ensure_real(m):
+    """The AHL / league sync leaves a player on the real NHL list on his NHL club (see ahl_sync.plan), which needs the
+    real-roster check's result. When no check ran yet in this session, read it from the saved NHL rosters (no download)."""
+    if getattr(m, '_real', None) is None:
+        try: realcheck(m, refresh=False)
+        except Exception: m._real = {}
+
 def ahl_preview(m):
     """What the static AHL rosters file (data/ahl_rosters.txt, sources/ahl.py)
     would change in the open roster: moves between clubs / the free agents,
@@ -372,6 +510,7 @@ def ahl_preview(m):
     if not teams:
         return {'ok': False, 'error': 'data/ahl_rosters.txt is not present - put the static AHL rosters file in the data folder (see GUI_README.md) and try again',
                 'changes': [], 'unmatched': [], 'as_of': ''}
+    _ensure_real(m)
     p = ahl_sync.plan(m, teams)
     m._ahl_plan = p   # the plan the preview showed (apply recomputes its own)
     changes = []
@@ -385,8 +524,7 @@ def ahl_preview(m):
 
 def ahl_apply(m):
     """Apply the AHL roster sync to the open roster (not saved until you save).
-    Re-reads the file and the current roster, then: a save player on a listed
-    team who is in no source section becomes a free agent; a matched player on
+    Re-reads the file and the current roster, then: a matched player on
     the wrong club is moved by the issue #13 move engine, where the players
     the file lists on the target team are never displaced (`keep`); a player
     nobody in the save matches is created with the issue #21 policy ratings.
@@ -403,38 +541,27 @@ def ahl_apply(m):
     if not teams:
         return {'applied': 0, 'lines': [], 'failed': ['data/ahl_rosters.txt is not present - put the static AHL rosters file in the data folder and try again']}
     d = m.d
+    _ensure_real(m)
     p = ahl_sync.plan(m, teams)
     if not p['moves'] and not p['adds']:
         return {'applied': 0, 'lines': [], 'failed': [], 'message': 'AHL rosters already match the open roster - nothing to do.'}
     snap = ratings_policy.snapshot_ratings(m)
     applied = 0; log = []; failed = []
-    for mv in p['moves']:                                     # 1. players the file does not list become free agents
-        if mv['to'] != 0:
-            continue
-        try:
-            msg = move_to(m, mv['id'], 0)
-        except Exception as e:
-            failed.append('%s -> free agents: %s' % (mv['name'], e)); continue
-        applied += 1; log.append('%s: %s' % (mv['name'], msg))
-    for mv in p['moves']:                                     # 2. matched players go to their source team
-        if mv['to'] == 0:
-            continue
+    for mv in p['moves']:                                     # 1. matched players go to their source team (an unlisted player is displaced, never released on his own)
         try:
             # plan's keep dict is keyed by team0 (the team number minus one)
             msg = move_to(m, mv['id'], mv['to'], keep=p['keep'].get(mv['to'] - 1, ()))
         except Exception as e:
             failed.append('%s -> %s: %s' % (mv['name'], mv['team'], e)); continue
         applied += 1; log.append('%s: %s' % (mv['name'], msg))
-    for a in p['adds']:                                       # 3. nobody matches -> create with policy ratings
+    for a in p['adds']:                                       # 2. nobody matches -> create with policy ratings
         name = a['name']; parts = name.split()
         if len(parts) < 2:
             failed.append('%s: the file does not give a full name (first and last)' % name); continue
         first, last = ' '.join(parts[:-1]), parts[-1]
         if len(a['src'].dob) != 10:
             failed.append('%s: the file has no birth date - create him manually' % name); continue
-        pos = a['src'].pos
-        if pos not in ('C', 'LW', 'RW', 'LD', 'RD', 'G'):   # the file may say 'D'; the creator wants a side
-            pos = 'G' if ratings_policy.group_of(pos) == 'G' else 'LD'
+        pos = _creator_pos(a['src'].pos)
         g = ratings_policy.group_of(pos)
         t1 = a['t0'] + 1
         cands = []
@@ -455,6 +582,9 @@ def ahl_apply(m):
         except Exception as e:
             failed.append('%s: %s' % (name, e)); continue
         msg += myratings.apply_new(m, newp)          # issue 14: his card from the user's ratings list, if he is in it
+        # the file lists him there: the next create on this club must not take his row (it used to, a created player
+        # ranks first as a victim: no NHL owner and a low formula rating)
+        p['keep'].setdefault(a['t0'], set()).add(newp)
         applied += 1; log.append('%s created on %s (overall %d, %s). %s' % (name, a['team'], r['ovr'], r['from'], msg))
     ratings_policy.check_ratings_unchanged(m, snap)
     d._maps = None
@@ -467,7 +597,7 @@ def ahl_apply(m):
 # order) and sync_apply executes exactly the selected changes, reusing each
 # source's apply machinery - DFO line / injury selections go through one
 # set_lines (#10) call per team, the AHL selections through the issue #19
-# plan (releases, then keep-protected moves, then policy-rating creates).
+# plan (keep-protected moves, then policy-rating creates).
 # The changeset is recomputed in the current state before applying: a
 # selected id that no longer exists in it is reported failed, never
 # silently skipped.
@@ -608,6 +738,7 @@ def sync_apply(m, source_key, selected):
         # the AHL file and the manual league files (issue #22) share one
         # plan / apply core; `league` picks the #21 policy base table
         from sources import ahl_sync
+        _ensure_real(m)
         p = ahl_sync.plan(m, teams, source_key=source_key, league=src.league)
         return _apply_ahl(m, p, src.changeset(m, teams), selected)
     # the registry can hold sources the Sync page previews but that have no
@@ -769,7 +900,7 @@ def _apply_dfo(m, plans, cs, selected):
 
 def _apply_ahl(m, p, cs, selected):
     """The selected entries of the issue #19 plan, in the same order and with
-    the same machinery as ahl_apply: releases first, then moves (the players
+    the same machinery as ahl_apply: moves first (the players
     the source lists on the target team are never displaced), then creates
     with the signed-off #21 policy ratings. `p` is the plan recomputed in the
     current state, so the keep set and the victim search see the file in
@@ -797,28 +928,20 @@ def _apply_ahl(m, p, cs, selected):
         return {'applied': 0, 'lines': ['Nothing to apply - the selection matches no change.'], 'failed': failed}
     snap = ratings_policy.snapshot_ratings(m)
     applied = 0; log = []
-    for mv in [x for x in pmoves if x['to'] == 0]:                 # 1. players the source does not list become free agents
-        try:
-            msg = move_to(m, mv['id'], 0)
-        except Exception as e:
-            failed.append('%s -> free agents: %s' % (mv['name'], e)); continue
-        applied += 1; log.append('%s: %s' % (mv['name'], msg))
-    for mv in [x for x in pmoves if x['to'] != 0]:                 # 2. matched players go to their source team
+    for mv in pmoves:                                              # 1. matched players go to their source team (an unlisted player is displaced, never released on his own)
         try:
             msg = move_to(m, mv['id'], mv['to'], keep=p['keep'].get(mv['to'] - 1, ()))
         except Exception as e:
             failed.append('%s -> %s: %s' % (mv['name'], mv['team'], e)); continue
         applied += 1; log.append('%s: %s' % (mv['name'], msg))
-    for a in pads:                                                 # 3. nobody matches -> create with policy ratings
+    for a in pads:                                                 # 2. nobody matches -> create with policy ratings
         name = a['name']; parts = name.split()
         if len(parts) < 2:
             failed.append('%s: the source does not give a full name (first and last)' % name); continue
         first, last = ' '.join(parts[:-1]), parts[-1]
         if len(a['src'].dob) != 10:
             failed.append('%s: the source has no birth date - create him manually' % name); continue
-        pos = a['src'].pos
-        if pos not in ('C', 'LW', 'RW', 'LD', 'RD', 'G'):   # a source may say 'D'; the creator wants a side
-            pos = 'G' if ratings_policy.group_of(pos) == 'G' else 'LD'
+        pos = _creator_pos(a['src'].pos)
         g = ratings_policy.group_of(pos)
         t1 = a['t0'] + 1
         cands = []
@@ -839,6 +962,9 @@ def _apply_ahl(m, p, cs, selected):
         except Exception as e:
             failed.append('%s: %s' % (name, e)); continue
         msg += myratings.apply_new(m, newp)          # issue 14: his card from the user's ratings list, if he is in it
+        # the file lists him there: the next create on this club must not take his row (it used to, a created player
+        # ranks first as a victim: no NHL owner and a low formula rating)
+        p['keep'].setdefault(a['t0'], set()).add(newp)
         applied += 1; log.append('%s created on %s (overall %d, %s). %s' % (name, a['team'], r['ovr'], r['from'], msg))
     ratings_policy.check_ratings_unchanged(m, snap)
     d._maps = None

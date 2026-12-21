@@ -204,7 +204,10 @@ def _intl_block(t0):
     narrowing the guard to the national band alone would flag that
     normal-looking row as a move problem. 305-317 stay covered anyway."""
     national_start = leagues.LEAGUES['national'].team_numbers[0][0]   # 318 in NHL 27
-    return 32 <= t0 <= 35 or 304 <= t0 <= 316 or t0 + 1 >= national_start
+    # issue #122: the classic / legends / all-time teams are the same kind of side row: a retired veteran keeps one while
+    # his club row is the real one, so releasing him must not be blocked by it. The band comes from the league registry.
+    lg = leagues.league_of(t0 + 1)
+    return 32 <= t0 <= 35 or 304 <= t0 <= 316 or t0 + 1 >= national_start or (lg is not None and lg.key == 'classic')
 
 def _candidates_on(m, target, g, mover, keep=()):
     """Same-group players with a roster row on team `target` (1-based number),
@@ -251,6 +254,18 @@ def _first_empty_row(m, target, g):
         if best is None or key < best:
             best = key
     return best[2] if best else None
+
+def _empty_row_count(m, target):
+    """How many empty roster rows (key bound to nobody) team number `target` has - the rows _first_empty_row chooses from."""
+    d = m.d; t0 = target - 1; L = d.L; n = 0
+    z = {d.get(L, d.lf, zi, 'vfEq'): zi for zi in range(L.rec_cnt)}
+    for r in range(d.E.n):
+        if d.get(d.E, d.ef, r, 'dXSB') != t0 or not d.in_use(r):     # the same rows _first_empty_row looks at
+            continue
+        k = d.get(d.E, d.ef, r, 'XSWT')
+        if k and k in z and d.get(L, d.lf, z[k], 'ykFq') == 0:
+            n += 1
+    return n
 
 def _occupied_rows(d):
     """{eGlu row: player wBIz} for every in-use row (toWX > 0) with a bound player."""

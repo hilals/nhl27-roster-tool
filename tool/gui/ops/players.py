@@ -2,7 +2,7 @@
 import io, csv
 import sync, lineup, model
 from . import national
-from .common import G_, _label, _mark, _team_of, _spare_fas
+from .common import G_, _label, _mark, _team_of, _spare_fas, _lowest_rating
 from .lines import lines_state, set_lines
 from .sync_ops import _ahl, real_rosters
 
@@ -179,6 +179,15 @@ def release(m, i):
     _mark(m, [x, i], 'Release', f'{_label(m, i)} released, {_label(m, x)} takes the row')
     m.sidx_structural()   # issue #34: i becomes a free agent, x changes team
     return f'{_label(m, i)} is now a free agent. {_label(m, x)} (a spare free agent, {m.summary(x).get("pos")} {m.summary(x).get("ovr")}) took the roster row.'
+
+def retire(m, i):
+    """Issue #122: retire a player. The game has no retirement, so he becomes a free agent (the move engine's release: a spare
+    takes his roster row) and gets the lowest overall so the game does not sign him again. A player who is a free agent
+    already only gets the rating. The rating is set only after the release went through: a refused release raises first."""
+    from .transfers import move_to    # local: transfers imports this package's players module
+    if m.d.player_get(i, 'dXSB') == 0:
+        return '%s is a free agent already.%s' % (_label(m, i), _lowest_rating(m, i))
+    return move_to(m, i, 0) + _lowest_rating(m, i)
 
 def autofix(m, tri=None):
     """Re-deal the default lines on one team or on every team with line/roster issues."""

@@ -37,6 +37,34 @@ def _page(slug, timeout=20):
     return json.loads(mt.group(1))['props']['pageProps']
 
 
+# Daily Faceoff team page slug -> tri code. Since late 2026 the page lists the teams as 'nhlTeams'
+# ({slug, name}, no abbreviation) instead of 'sortedTeams' ({shortName, slug}).
+SLUG_TRI = {
+    'anaheim-ducks': 'ANA', 'boston-bruins': 'BOS', 'buffalo-sabres': 'BUF', 'calgary-flames': 'CGY',
+    'carolina-hurricanes': 'CAR', 'chicago-blackhawks': 'CHI', 'colorado-avalanche': 'COL',
+    'columbus-blue-jackets': 'CBJ', 'dallas-stars': 'DAL', 'detroit-red-wings': 'DET', 'edmonton-oilers': 'EDM',
+    'florida-panthers': 'FLA', 'los-angeles-kings': 'LAK', 'minnesota-wild': 'MIN', 'montreal-canadiens': 'MTL',
+    'nashville-predators': 'NSH', 'new-jersey-devils': 'NJD', 'new-york-islanders': 'NYI', 'new-york-rangers': 'NYR',
+    'ottawa-senators': 'OTT', 'philadelphia-flyers': 'PHI', 'pittsburgh-penguins': 'PIT', 'san-jose-sharks': 'SJS',
+    'seattle-kraken': 'SEA', 'st-louis-blues': 'STL', 'tampa-bay-lightning': 'TBL', 'toronto-maple-leafs': 'TOR',
+    'utah-mammoth': 'UTA', 'utah-hockey-club': 'UTA', 'arizona-coyotes': 'UTA', 'vancouver-canucks': 'VAN',
+    'vegas-golden-knights': 'VGK', 'washington-capitals': 'WSH', 'winnipeg-jets': 'WPG',
+}
+
+
+def _slugs(pp):
+    """{tri: page slug} from a team page's team list (old 'sortedTeams' or current 'nhlTeams' layout)."""
+    if pp.get('sortedTeams'):
+        return {ALIAS.get(t['shortName'], t['shortName']): t['slug'] for t in pp['sortedTeams']}
+    teams = pp.get('nhlTeams')
+    if not teams: raise ValueError('Daily Faceoff page layout changed (no team list)')
+    out = {SLUG_TRI[t['slug']]: t['slug'] for t in teams if t.get('slug') in SLUG_TRI}
+    unknown = [t.get('slug') for t in teams if t.get('slug') not in SLUG_TRI]
+    if unknown and len(out) < len(sync.TRI_TEAM0):
+        raise ValueError('unknown Daily Faceoff team page(s): ' + ', '.join(map(str, unknown)))
+    return out
+
+
 def _team(pp):
     c = pp['combinations']
     pl = [{'name': p['name'], 'pos': p.get('positionIdentifier', ''), 'group': p.get('groupIdentifier', ''), 'inj': (p.get('injuryStatus') or '').lower()} for p in c.get('players', [])]
@@ -57,6 +85,16 @@ def injured_by_team(refresh=False):
     except Exception as e:
         return {}, 'Injuries unknown (no Daily Faceoff data: %s).' % e
     return {tri: {norm(n) for n in out_names(t.get('players', []))} for tri, t in data.items()}, info.get('warning')
+
+
+def listed_names(refresh=False):
+    """Normalised names of every player on any Daily Faceoff team page (healthy or out), from the saved copy.
+    Issue #122: a player still on a team's page is not a retirement candidate. (set(), warning) when unavailable."""
+    try:
+        data, info = fetch_all(refresh)
+    except Exception as e:
+        return set(), 'Daily Faceoff data unavailable (%s).' % e
+    return {norm(p['name']) for t in data.values() for p in t.get('players', [])}, info.get('warning')
 
 
 def _stamp(t):
@@ -91,7 +129,7 @@ def fetch_all(refresh=True, max_age=6 * 3600, teams=None):
         first = None
         if want is None or any(t not in slugs for t in want):
             first = _page('montreal-canadiens')
-            slugs = {ALIAS.get(t['shortName'], t['shortName']): t['slug'] for t in first['sortedTeams']}
+            slugs = _slugs(first)
         get = sorted(slugs) if want is None else want
         miss = [t for t in get if t not in slugs]
         if miss: raise ValueError('no Daily Faceoff page for ' + ', '.join(miss))
@@ -145,6 +183,12 @@ class Planner:
                 out[i] = {'id': i, 'first': f, 'last': l, 'pos': s['pos'], 'ovr': s.get('ovr', 0), 'grp': lineup.group(s['pos']), 'full': norm(f + l), 'ln': norm(l)}
         return out
 
+    def on_farm(self, name, tri):
+        """True when a player of this exact name sits on `tri`'s AHL affiliate, owned by `tri` (a real player of the team who is
+        not on its NHL roster in the game: he can be called up under Check real rosters)."""
+        m = self.m; T = sync.TRI_TEAM0[tri] + 1; n = norm(name)
+        return any(norm(f + l) == n and m.d.player_get(i, 'dXSB') > 32 and m.d.player_get(i, 'dbBW') == T for i, (f, l) in enumerate(m.names) if l)
+
     def match(self, name, pool):
         li = links.linked_player_id(self.m, 'dailyfaceoff', name)   # user's search-and-link choice wins (issue #20)
         if li is not None and li in pool:
@@ -178,7 +222,7 @@ class Planner:
         def pick(name, grp):
             if not name: return None
             i = self.match(name, pool)
-            if i is None: notes['missing'].append(name + ' (not on this team in your roster)'); return None
+            if i is None: notes['missing'].append(name + (' (on the farm team: call him up under Check real rosters)' if self.on_farm(name, tri) else ' (not on this team in your roster)')); return None
             if i in injured_ids: return None                           # injured: scratched, slot gets filled
             if pool[i]['grp'] != grp: notes['missing'].append(name + ' (position group differs in your game)'); return None
             if i in used: return None

@@ -63,6 +63,8 @@ def status():
     return {'loaded': m.slot if m else None, 'label': model.slot_label(m.slot) if m else None,
             'edited': len(m.edited) if m else 0, 'pending': len(m.journal.entries) if m else 0,
             'redo': len(m.journal.redo_stack) if m else 0,
+            # entries Undo can take back: an entry that added new rows (a created player) is pending but not undoable
+            'undoable': sum(1 for e in m.journal.entries if e['revertible']) if m else 0,
             'faceless': getattr(m, 'faceless', 0) if m else 0,   # players the next save gives a face
             'spot_copies': getattr(m, 'spot_copies', []) if m else [],   # teams with a crashing copy of line spots the next save takes off
             'log': [{'id': i, 'who': w, 'what': c} for i, w, c in m.log][-50:] if m else []}
@@ -344,7 +346,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, need().detail(int(u.path.rsplit('/', 1)[1])))
             self.send(404, {'error': 'not found'})
         except Exception as e:
-            traceback.print_exc(); self.send(400, {'error': str(e)})
+            traceback.print_exc(); self.send(400, {'error': str(e) or type(e).__name__})      # a bare exception (StopIteration) used to show as an empty 'Bad Request'
     def do_POST(self):
         if not self._host_ok():   # issue #15: stop DNS rebinding before anything else
             return self._refuse('This request did not come from the editor page (Host: %s). Only the editor itself can talk to it.' % (self.headers.get('Host') or 'none'))
@@ -371,7 +373,8 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {**info, 'slots_list': model.list_slots(), 'meta': meta()})
                 if u.path == '/api/load':
                     if STATE['m'] and STATE['m'].edited and not b.get('force'):
-                        return self.send(409, {'error': 'There are unsaved edits. Save or discard them first.'})
+                        return self.send(409, {'error': 'There are unsaved edits. Save or discard them first.', 'code': 'unsaved_edits',
+                                               'edited': len(STATE['m'].edited)})
                     slot = b.get('slot')
                     if not slot:
                         return self.send(400, {'error': 'No roster slot selected. Please choose a roster from the dropdown.'})
@@ -475,6 +478,11 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {'unlinked': ok, 'links': links.links_for(b['source'])})
                 if u.path == '/api/realmoves':
                     r = jop(need(), 'move', lambda: ops.apply_moves(need(), b.get('ids', [])), label='move players',
+                            players=[int(i) for i in b.get('ids', [])])
+                    return self.send(200, {**r, **status()})
+                if u.path == '/api/realrelease':
+                    # issue #122: release the ticked "on no real NHL list" players to the free agents (one journal entry, one Undo)
+                    r = jop(need(), 'move', lambda: ops.apply_releases(need(), b.get('ids', []), bool(b.get('retire'))), label='release players',
                             players=[int(i) for i in b.get('ids', [])])
                     return self.send(200, {**r, **status()})
                 if u.path == '/api/bulk':
@@ -598,6 +606,10 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/release':
                     msg = jop(need(), 'release', lambda: ops.release(need(), int(b['id'])), players=[int(b['id'])])
                     return self.send(200, {'message': msg, **status()})
+                if u.path == '/api/retire':
+                    # issue #122: release a player and set his overall to the lowest (one journal entry, one Undo)
+                    msg = jop(need(), 'release', lambda: ops.retire(need(), int(b['id'])), label='retire player', players=[int(b['id'])])
+                    return self.send(200, {'message': msg, **status()})
                 if u.path == '/api/move/preview':
                     # what a move would do; no writes, so no journal entry
                     tn = _move_target(b.get('target'))
@@ -713,7 +725,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {'changes': ch, 'player': det, 'warning': det['ovr_check']['warning'], **status()})
             self.send(404, {'error': 'not found'})
         except Exception as e:
-            traceback.print_exc(); self.send(400, {'error': str(e), 'code': getattr(e, 'code', '')})      # code: lets the page tell "no rosters yet" from "wrong folder"
+            traceback.print_exc(); self.send(400, {'error': str(e) or type(e).__name__, 'code': getattr(e, 'code', '')})      # code: lets the page tell "no rosters yet" from "wrong folder"
 
 class Srv(ThreadingHTTPServer):
     allow_reuse_address = False     # on Windows SO_REUSEADDR lets a 2nd copy bind the same port, so an OLD server keeps answering

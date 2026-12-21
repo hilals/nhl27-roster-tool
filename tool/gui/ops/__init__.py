@@ -10,13 +10,13 @@ from . import common, numbers, myratings, players, portraits, transfers, lines, 
 from .common import _label
 from .lines import lines_state, set_lines, SLOT_LABELS
 from .linescheck import lines_check, lines_repair_preview, lines_repair, lines_repair_all, spots_repair_preview, spots_repair
-from .players import create, create_free_agent, release, autofix, park, export_csv, import_csv
+from .players import create, create_free_agent, release, retire, autofix, park, export_csv, import_csv
 from .portraits import (portrait_info, portrait_png, portrait_set, portrait_remove,
                         _validate_portrait_dds, _lib_resolve,
                         portrait_library, portrait_set_file, portrait_file_remove,
                         portrait_lib_remove, portrait_relink, portrait_placeholder, portrait_match)
 from .transfers import trade, replace, move_to, move_preview, plan_move, roster_spot_candidates, roster_spot_preview, roster_spot
-from .sync_ops import refresh_real_rosters, real_rosters, realcheck, create_missing, draft_fix, apply_moves, dfo_preview, dfo_team, dfo_apply, ahl_preview, ahl_apply, API_TXT, HANDS_JSON, sync_source_info, sync_preview, sync_apply, sync_link_search
+from .sync_ops import refresh_real_rosters, real_rosters, realcheck, create_missing, draft_fix, apply_moves, apply_releases, dfo_preview, dfo_team, dfo_apply, ahl_preview, ahl_apply, API_TXT, HANDS_JSON, sync_source_info, sync_preview, sync_apply, sync_link_search
 from .bulk import bulk_edit, BULK_OPS, BULK_ATTRS
 from .patches import export_patch, preview_patch, apply_patch, _validate_patch, PATCH_FORMAT
 from .package import export_package
@@ -29,7 +29,7 @@ from .offseason import (STEPS as OFFSEASON_STEPS,
                         offseason_fill_preview, offseason_fill_apply)
 
 __all__ = [
-    'create', 'create_free_agent', 'release', 'autofix', 'park', 'export_csv', 'import_csv',
+    'create', 'create_free_agent', 'release', 'retire', 'autofix', 'park', 'export_csv', 'import_csv',
     'portrait_info', 'portrait_png', 'portrait_set', 'portrait_remove',
     'portrait_library', 'portrait_set_file', 'portrait_file_remove', 'portrait_lib_remove',
     'portrait_relink', 'portrait_placeholder', 'portrait_match',
@@ -37,7 +37,7 @@ __all__ = [
     'move_to', 'move_preview', 'plan_move', 'roster_spot_candidates', 'roster_spot_preview', 'roster_spot',
     'lines_state', 'set_lines', 'SLOT_LABELS',
     'lines_check', 'lines_repair_preview', 'lines_repair', 'lines_repair_all', 'spots_repair_preview', 'spots_repair',
-    'refresh_real_rosters', 'real_rosters', 'realcheck', 'create_missing', 'draft_fix', 'apply_moves',
+    'refresh_real_rosters', 'real_rosters', 'realcheck', 'create_missing', 'draft_fix', 'apply_moves', 'apply_releases',
     'dfo_preview', 'dfo_team', 'dfo_apply', 'ahl_preview', 'ahl_apply', 'API_TXT', 'HANDS_JSON',
     'sync_source_info', 'sync_preview', 'sync_apply', 'sync_link_search',
     'bulk_edit', 'BULK_OPS', 'BULK_ATTRS',

@@ -347,3 +347,39 @@ def test_undo_all_random_edits_restores_original_bytes(real_save, monkeypatch):
     assert m.journal.entries == [] and m.journal.redo_stack
     m.journal.redo_all()
     assert bytes(d.db) == changed
+
+
+def test_status_counts_the_entries_undo_can_take_back(srv):
+    """A sync that creates a player adds table rows: its journal entry is pending but cannot be undone. The page
+    disabled nothing for that and Undo / Revert all answered 'nothing to undo'. status() now says how many can be undone."""
+    m = FakeModel()
+    servermod.STATE['m'] = m
+    d = m.d
+    m.journal.begin('create', 'create player')
+    m.journal.note('ubPc', d.P.rec_cnt, 'wBIz', 0, 560001)        # a row past the end at load time: structural
+    m.journal.commit(label='create player')
+    code, s = req(srv, '/api/status')
+    assert code == 200 and s['pending'] == 1 and s['undoable'] == 0
+    m.journal.begin('edit', 'edit Test01')
+    d.player_put(0, 'sVRt', 9)
+    m.journal.commit(label='edit Test01', players=[0])
+    code, s = req(srv, '/api/status')
+    assert s['pending'] == 2 and s['undoable'] == 1
+    code, r = req(srv, '/api/journal/undo', {})
+    assert code == 200 and r['pending'] == 1 and r['undoable'] == 0
+    code, e = req(srv, '/api/journal/undo', {})                      # nothing left that Undo can take back
+    assert code == 400 and 'nothing to undo' in e['error']
+
+
+def test_status_without_a_roster_has_nothing_to_undo(srv):
+    servermod.STATE['m'] = None
+    code, s = req(srv, '/api/status')
+    assert code == 200 and s['undoable'] == 0
+
+
+def test_loading_over_unsaved_edits_answers_with_a_code_the_page_can_offer_discard_for(srv):
+    m = FakeModel()
+    m.edited = {1, 2, 3}
+    servermod.STATE['m'] = m
+    code, e = req(srv, '/api/load', {'slot': 'RosterCustom5'})
+    assert code == 409 and e['code'] == 'unsaved_edits' and e['edited'] == 3

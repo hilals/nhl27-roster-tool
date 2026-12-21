@@ -50,8 +50,20 @@ class AhlMatcher:
             dy = abs(by - y) if y is not None else 0
             return (lineup.group(s['pos']) != g, dy, -s.get('ovr', 0))
         cands.sort(key=key); i = cands[0]; s = self.m.summary(i)
-        if (y is not None and abs(self.d.player_get(i, 'qFnd') + 1900 - y) > 1) or lineup.group(s['pos']) != g: return None
+        if (y is not None and abs(self.d.player_get(i, 'qFnd') + 1900 - y) > 1) or lineup.group(s['pos']) != g:
+            # the best candidate is out (wrong birth year, or no one is in the file's group): a namesake of the right group but
+            # the wrong year ranks first, so the exact-name-and-year player of another group is still looked for
+            return self._same_person_other_group(cands, full, g, y)
         return i
+    def _same_person_other_group(self, cands, full, g, y):
+        """The file and the save can disagree on a skater's position (a generic 'F', an F/D flip, or a player an earlier
+        sync created with the wrong side). No candidate is in the file's position group, so take the one player whose full
+        name AND birth year are exactly the file's; any doubt (no birth year, a goalie, two such players) is no match."""
+        if y is None or g == 'G': return None
+        want = norm(full)
+        same = [i for i in cands if norm(self.m.names[i][0] + self.m.names[i][1]) == want
+                and self.d.player_get(i, 'qFnd') + 1900 == y and lineup.group(self.m.summary(i)['pos']) != 'G']
+        return same[0] if len(same) == 1 else None
 
 def nhl_players(m, mt):
     api = nhlapi.load_cache(os.path.join(HERE, '..', 'data', 'api32.txt')); s = set()

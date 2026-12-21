@@ -112,7 +112,7 @@
   <nav id="toolsNav">
     <button data-sec="check" title="Check rosters against the real NHL" class="on"><b>Check real rosters</b><span>Compare with the NHL, move or create players</span></button>
     <button data-sec="dfo" title="Sync lines from Daily Faceoff"><b>Sync with Daily Faceoff</b><span>Lines, power play and penalty kill</span></button>
-    <button data-sec="ahlsync" title="Sync the AHL club rosters from the static file"><b>Sync AHL rosters</b><span>Club moves, releases and new players</span></button>
+    <button data-sec="ahlsync" title="Sync the AHL club rosters from the static file"><b>Sync AHL rosters</b><span>Club moves and new players</span></button>
     <button data-sec="sync" title="Sync any registered source: preview the changes, tick what to apply, search-and-link the unmatched"><b>Sync (all sources)</b><span>Pick a source, preview, tick, apply</span></button>
     <button data-sec="fix" title="Repair rosters and lines"><b>Fix roster problems</b><span>Lines and leftover players</span></button>
     <button data-sec="offseason" title="Guide the open roster through the end of the season"><b>Offseason wizard</b><span>Age, retire, draft, assign, fix the lines</span></button>
@@ -166,7 +166,7 @@
     <div id="dfoPick" class="tpick" title="Only the picked teams are downloaded, previewed and applied"></div>
     <div class="bar" style="margin-top:0"><button id="dfoBtn" title="Download the latest lines of the picked teams from Daily Faceoff and show a preview; nothing is changed until you apply">Download lines and preview</button></div><div id="dfoOut"></div></section>
   <section class="panel card tsec" data-sec="ahlsync"><h3>Sync the AHL rosters</h3>
-    <div class="sub">Reads the static AHL rosters file (<b>data/ahl_rosters.txt</b>: one section per club, entries are <i>name|position|birth date</i>) and shows who would move between clubs, who would be released to the free agents, and who would be created. Created players get the tool's policy ratings (see GUI_README.md); exact cards can be pinned in the local <b>data/ratings_override.csv</b>. Existing players' ratings, roles, potential and X-Factors are never touched. Nothing changes until you press <b>Apply</b>, and nothing is written to disk until you save as usual (a backup is made first).</div>
+    <div class="sub">Reads the static AHL rosters file (<b>data/ahl_rosters.txt</b>: one section per club, entries are <i>name|position|birth date</i>) and shows who would move between clubs and who would be created. Players the file does not list stay where they are (a note), and a listed player coming in takes the roster row of one of them. Created players get the tool's policy ratings (see GUI_README.md); exact cards can be pinned in the local <b>data/ratings_override.csv</b>. Existing players' ratings, roles, potential and X-Factors are never touched. Nothing changes until you press <b>Apply</b>, and nothing is written to disk until you save as usual (a backup is made first).</div>
     <div id="ahlFileInfo" class="hint" style="margin:8px 0 12px 0"></div>
     <div class="bar" style="margin-top:0"><button id="ahlBtn" title="Read data/ahl_rosters.txt and show what would change; nothing is changed until you apply">Preview changes</button><button id="ahlFetchBtn" class="primary" title="Download current AHL rosters directly from the official web feed into data/ahl_rosters.txt">Fetch latest from web</button></div><div id="ahlOut"></div></section>
   <section class="panel card tsec" data-sec="sync"><h3>Sync from a source (all sources)</h3>
