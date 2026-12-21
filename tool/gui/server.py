@@ -63,6 +63,8 @@ def status():
     return {'loaded': m.slot if m else None, 'label': model.slot_label(m.slot) if m else None,
             'edited': len(m.edited) if m else 0, 'pending': len(m.journal.entries) if m else 0,
             'redo': len(m.journal.redo_stack) if m else 0,
+            # entries Undo can take back: an entry that added new rows (a created player) is pending but not undoable
+            'undoable': sum(1 for e in m.journal.entries if e['revertible']) if m else 0,
             'faceless': getattr(m, 'faceless', 0) if m else 0,   # players the next save gives a face
             'spot_copies': getattr(m, 'spot_copies', []) if m else [],   # teams with a crashing copy of line spots the next save takes off
             'log': [{'id': i, 'who': w, 'what': c} for i, w, c in m.log][-50:] if m else []}
@@ -371,7 +373,8 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {**info, 'slots_list': model.list_slots(), 'meta': meta()})
                 if u.path == '/api/load':
                     if STATE['m'] and STATE['m'].edited and not b.get('force'):
-                        return self.send(409, {'error': 'There are unsaved edits. Save or discard them first.'})
+                        return self.send(409, {'error': 'There are unsaved edits. Save or discard them first.', 'code': 'unsaved_edits',
+                                               'edited': len(STATE['m'].edited)})
                     slot = b.get('slot')
                     if not slot:
                         return self.send(400, {'error': 'No roster slot selected. Please choose a roster from the dropdown.'})
