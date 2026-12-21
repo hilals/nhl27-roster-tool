@@ -66,6 +66,23 @@ def real_rosters(refresh=True):
         info['warning'] = 'No saved NHL roster snapshot found. Run the check with an internet connection to download current rosters.'
     return {}, info
 
+def _swap_cands(m, x, T, tri, cur_tri, real, g, near, taken=()):
+    """Players on NHL team T (`tri`) that x (group g, overall `near`) may swap places with: same position group, on an NHL
+    roster row, and not on this team's real list. rank 0 = his real team is x's current team (both end up right), rank 1 =
+    on no real NHL list at all (a leftover). A player who belongs to another NHL team is never pushed out. -> [(rank, overall gap, id)]"""
+    d = m.d; out = []
+    for p in range(d.P.n):
+        if p == x or p in taken or not m.names[p][1] or d.player_get(p, 'dXSB') != T or real.get(p) == tri: continue
+        if G_(m.summary(p)['pos']) != g or not _has_row(m, p): continue
+        r = real.get(p); rank = 0 if (r and r == cur_tri) else (1 if r is None else 2)
+        if rank == 2: continue
+        out.append((rank, abs(m.summary(p).get('ovr', 0) - near), p))
+    return out
+
+def _is_parked(d, x, T):
+    """x is a real player of NHL team T who sits on its AHL affiliate (owned by T)."""
+    return d.player_get(x, 'dXSB') > 32 and d.player_get(x, 'dbBW') == T
+
 def realcheck(m, refresh=True):
     """Real NHL rosters (downloaded fresh each time, saved snapshot as fallback) vs the open roster: who is not on his real NHL team.
     Also remembers who is out injured (Daily Faceoff, saved copy) so a move sends injured players down before healthy ones."""
@@ -103,9 +120,19 @@ def realcheck(m, refresh=True):
             parked = cur_t > 32 and d.player_get(i, 'dbBW') == T1      # on the affiliate of his real team: the game's NHL team has no free roster row for him
             out.append({'team': tri, 'id': i, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': cur, 'status': 'parked' if parked else 'wrong team',
                         'kind': 'parked' if parked else 'move', 'injured': i in m._injured})
+    # pass 2: a real player parked on the farm team can be called up when his NHL team has a leftover on a roster row (a
+    # player on no real NHL list) of the same position group to swap with. Without one he stays parked: nobody real goes down.
+    claimed = set()
+    for row in sorted((r for r in out if r['kind'] == 'parked'), key=lambda r: -(m.summary(r['id']).get('ovr') or 0)):
+        x = row['id']; T = sync.TRI_TEAM0[row['team']] + 1; s = m.summary(x)
+        c = _swap_cands(m, x, T, row['team'], None, m._real, G_(s['pos']), s.get('ovr') or 60, claimed)
+        if not c: continue
+        y = min(c)[2]; claimed.add(y); ys = m.summary(y)
+        row.update(kind='callup', status='call up', swap_id=y, swap_name=_label(m, y), swap_pos=ys['pos'], swap_ovr=ys.get('ovr'))
+    leftovers = sum(1 for p in range(d.P.n) if 1 <= d.player_get(p, 'dXSB') <= 32 and m.names[p][1] and p not in m._real and _has_row(m, p))
     if inj_warn:
         info = {**info, 'warning': ((info.get('warning') or '') + ' ' + inj_warn).strip()}
-    return {'checked': n, 'not_on_team': out, 'injured': len(m._injured), **info}
+    return {'checked': n, 'not_on_team': out, 'injured': len(m._injured), 'leftovers': leftovers, **info}
 
 
 def _num(rec):
@@ -144,13 +171,10 @@ def apply_moves(m, ids):
             else: log.append('%s: already on %s by now, nothing to do.' % (lab, tri))
             continue
         g = G_(m.summary(x)['pos']); cur_tri = sync.TEAM_NAME.get(C - 1) if 1 <= C <= 32 else None; near = m.summary(x).get('ovr', 60)
-        cands = []
-        for p in range(d.P.n):
-            if p == x or not m.names[p][1] or d.player_get(p, 'dXSB') != T or real.get(p) == tri: continue
-            if G_(m.summary(p)['pos']) != g or not _has_row(m, p): continue
-            r = real.get(p); rank = 0 if (r and r == cur_tri) else (1 if r is None else 2)
-            if rank == 2: continue          # belongs on another NHL team: do not push him to a wrong team
-            cands.append((rank, abs(m.summary(p).get('ovr', 0) - near), p))
+        cands = _swap_cands(m, x, T, tri, cur_tri, real, g, near)
+        if not cands and _is_parked(d, x, T):
+            # a real player on the farm team is only called up in place of a leftover; with none he stays, nobody real goes down
+            failed.append('%s: stays on the farm team: nobody on the NHL roster of %s is missing from the real list to swap with' % (lab, tri)); continue
         if not cands:
             try: note = _bump_in(m, x, tri, g, real)
             except Exception as e: failed.append('%s → %s: %s' % (lab, tri, e)); continue

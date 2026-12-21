@@ -145,6 +145,12 @@ class Planner:
                 out[i] = {'id': i, 'first': f, 'last': l, 'pos': s['pos'], 'ovr': s.get('ovr', 0), 'grp': lineup.group(s['pos']), 'full': norm(f + l), 'ln': norm(l)}
         return out
 
+    def on_farm(self, name, tri):
+        """True when a player of this exact name sits on `tri`'s AHL affiliate, owned by `tri` (a real player of the team who is
+        not on its NHL roster in the game: he can be called up under Check real rosters)."""
+        m = self.m; T = sync.TRI_TEAM0[tri] + 1; n = norm(name)
+        return any(norm(f + l) == n and m.d.player_get(i, 'dXSB') > 32 and m.d.player_get(i, 'dbBW') == T for i, (f, l) in enumerate(m.names) if l)
+
     def match(self, name, pool):
         li = links.linked_player_id(self.m, 'dailyfaceoff', name)   # user's search-and-link choice wins (issue #20)
         if li is not None and li in pool:
@@ -178,7 +184,7 @@ class Planner:
         def pick(name, grp):
             if not name: return None
             i = self.match(name, pool)
-            if i is None: notes['missing'].append(name + ' (not on this team in your roster)'); return None
+            if i is None: notes['missing'].append(name + (' (on the farm team: call him up under Check real rosters)' if self.on_farm(name, tri) else ' (not on this team in your roster)')); return None
             if i in injured_ids: return None                           # injured: scratched, slot gets filled
             if pool[i]['grp'] != grp: notes['missing'].append(name + ' (position group differs in your game)'); return None
             if i in used: return None
