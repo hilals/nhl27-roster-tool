@@ -374,9 +374,10 @@ def test_links_routes_search_and_link_and_unlink(srv, linkfile):
 def test_sync_preview_route_dailyfaceoff_from_the_recorded_copy(srv, real_save):
     """The same generic preview serves Daily Faceoff (the recorded copy in
     data/dfo_cache.json; skipped on CI): stable ids in changeset order, the
-    per-source actionable kinds (line / injury), and no writes."""
+    per-source actionable kinds (line / injury; the plan's add / remove / note changes are informational), and no writes."""
     import model
     import server as servermod
+    from ops.sync_ops import ACTIONABLE_KINDS
     _dfo_source_or_skip()
     orig_saves = model.SAVES
     model.SAVES = os.path.dirname(real_save)
@@ -387,9 +388,13 @@ def test_sync_preview_route_dailyfaceoff_from_the_recorded_copy(srv, real_save):
         code, r = req(srv, '/api/sync/preview?source=dailyfaceoff')
         assert code == 200 and r['ok'] is True and (r['source'], r['league']) == ('dailyfaceoff', 'nhl'), r
         assert [c['id'] for c in r['changes']] == ['c%03d' % i for i in range(len(r['changes']))]
+        # the DFO changeset also carries the line plan's 'filled' / 'dropped' notes as informational
+        # 'add' / 'remove' changes (sources/dailyfaceoff.py note_kind); only line and injury are actionable
         for c in r['changes']:
-            assert c['kind'] in ('line', 'injury', 'note')
-            assert c['actionable'] == (c['kind'] in ('line', 'injury'))
+            assert c['kind'] in base.CHANGE_KINDS
+            assert c['actionable'] == (c['kind'] in ACTIONABLE_KINDS['dailyfaceoff'])
+        assert {c['kind'] for c in r['changes'] if c['actionable']} <= {'line', 'injury'}
+        assert not any(c['actionable'] for c in r['changes'] if c['kind'] in ('add', 'remove', 'note'))
         assert isinstance(r['info'], dict)
         assert not m.edited and m.journal.entries == []
     finally:

@@ -126,3 +126,13 @@ def test_preview_lists_only_the_picked_teams(fake, monkeypatch):
     assert seen['teams'] == ['BOS', 'TOR'] and [t['tri'] for t in r['teams']] == ['BOS', 'TOR']
     assert sorted(m._dfo_plans) == ['BOS', 'TOR']                               # apply can only reach the picked teams
     assert len(so.dfo_preview(m, refresh=False)['teams']) == 32
+
+
+def test_team_list_from_current_nhlteams_layout():
+    """Late 2026 the page dropped 'sortedTeams' for 'nhlTeams' ({slug, name}); every slug maps to a tri code."""
+    teams = [{'slug': s, 'name': s} for s in dfo.SLUG_TRI if s not in ('utah-hockey-club', 'arizona-coyotes')]
+    slugs = dfo._slugs({'nhlTeams': teams})
+    assert set(slugs) == set(sync.TRI_TEAM0)
+    assert slugs['MTL'] == 'montreal-canadiens' and slugs['UTA'] == 'utah-mammoth'
+    with pytest.raises(ValueError):
+        dfo._slugs({'combinations': {}})
