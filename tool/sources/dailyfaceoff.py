@@ -59,6 +59,16 @@ def injured_by_team(refresh=False):
     return {tri: {norm(n) for n in out_names(t.get('players', []))} for tri, t in data.items()}, info.get('warning')
 
 
+def listed_names(refresh=False):
+    """Normalised names of every player on any Daily Faceoff team page (healthy or out), from the saved copy.
+    Issue #122: a player still on a team's page is not a retirement candidate. (set(), warning) when unavailable."""
+    try:
+        data, info = fetch_all(refresh)
+    except Exception as e:
+        return set(), 'Daily Faceoff data unavailable (%s).' % e
+    return {norm(p['name']) for t in data.values() for p in t.get('players', [])}, info.get('warning')
+
+
 def _stamp(t):
     return time.strftime('%Y-%m-%d %H:%M', time.localtime(t))
 

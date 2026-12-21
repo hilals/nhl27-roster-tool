@@ -477,6 +477,11 @@ class H(BaseHTTPRequestHandler):
                     r = jop(need(), 'move', lambda: ops.apply_moves(need(), b.get('ids', [])), label='move players',
                             players=[int(i) for i in b.get('ids', [])])
                     return self.send(200, {**r, **status()})
+                if u.path == '/api/realrelease':
+                    # issue #122: release the ticked "on no real NHL list" players to the free agents (one journal entry, one Undo)
+                    r = jop(need(), 'move', lambda: ops.apply_releases(need(), b.get('ids', []), bool(b.get('retire'))), label='release players',
+                            players=[int(i) for i in b.get('ids', [])])
+                    return self.send(200, {**r, **status()})
                 if u.path == '/api/bulk':
                     # Bulk edit (issue #24): validate op/ids/params before touching anything,
                     # then run the whole batch as ONE journal entry (jop) so one Undo
@@ -597,6 +602,10 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {'message': msg, **ops.portrait_library(m)})
                 if u.path == '/api/release':
                     msg = jop(need(), 'release', lambda: ops.release(need(), int(b['id'])), players=[int(b['id'])])
+                    return self.send(200, {'message': msg, **status()})
+                if u.path == '/api/retire':
+                    # issue #122: release a player and set his overall to the lowest (one journal entry, one Undo)
+                    msg = jop(need(), 'release', lambda: ops.retire(need(), int(b['id'])), label='retire player', players=[int(b['id'])])
                     return self.send(200, {'message': msg, **status()})
                 if u.path == '/api/move/preview':
                     # what a move would do; no writes, so no journal entry

@@ -153,7 +153,7 @@ def plan(m, teams, source_key='ahl', league='ahl'):
             owner = d.player_get(i, 'dbBW')
             if 1 <= owner <= 32:
                 name = m.names[i][0] + ' ' + m.names[i][1]
-                notes.append({'team': tname, 'player': name, 'id': i,
+                notes.append({'team': tname, 'player': name, 'id': i, 'unlisted': True,   # issue #122: real-roster check offers a release
                               'text': '%s is owned by %s but is not listed in the file, so he is left on %s; move him to %s if he belongs with the NHL club' % (
                                   name, _where(m, owner), m.club_name(t0 + 1) or tname, _where(m, owner))})
                 continue

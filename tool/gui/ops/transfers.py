@@ -204,7 +204,10 @@ def _intl_block(t0):
     narrowing the guard to the national band alone would flag that
     normal-looking row as a move problem. 305-317 stay covered anyway."""
     national_start = leagues.LEAGUES['national'].team_numbers[0][0]   # 318 in NHL 27
-    return 32 <= t0 <= 35 or 304 <= t0 <= 316 or t0 + 1 >= national_start
+    # issue #122: the classic / legends / all-time teams are the same kind of side row: a retired veteran keeps one while
+    # his club row is the real one, so releasing him must not be blocked by it. The band comes from the league registry.
+    lg = leagues.league_of(t0 + 1)
+    return 32 <= t0 <= 35 or 304 <= t0 <= 316 or t0 + 1 >= national_start or (lg is not None and lg.key == 'classic')
 
 def _candidates_on(m, target, g, mover, keep=()):
     """Same-group players with a roster row on team `target` (1-based number),
