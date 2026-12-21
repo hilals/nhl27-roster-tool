@@ -224,3 +224,24 @@ def test_the_bundle_shows_how_the_slots_name_and_index_look(tmp_path):
     assert "INDEX:         332 bytes" in text and "RosterCustom0\\x00" in text
     assert "\\x01" not in text       # only the first 32 bytes of INDEX, no more
     assert "could not be read" in "\n".join(diagnostics._slot_files_text(str(tmp_path / "nope")))
+
+
+def test_versions_and_manifest_say_which_build_this_is(tmp_path, monkeypatch):
+    """A packaged build can write "<version>+<commit>" into BUILD_ID; the bundle must say it, so a bundle shows
+    whether it came from the build that has a given fix."""
+    f = tmp_path / 'BUILD_ID'
+    f.write_text('2026.12.4+9a69dfa\n', encoding='utf8')
+    monkeypatch.setattr(diagnostics, 'BUILD_ID_PATH', str(f))
+    by = dict(diagnostics.collect())
+    assert 'Build:         2026.12.4+9a69dfa' in by['versions.txt']
+    assert 'Build: 2026.12.4+9a69dfa' in by['MANIFEST.txt']
+
+
+def test_a_missing_or_odd_build_id_is_not_recorded(tmp_path, monkeypatch):
+    monkeypatch.setattr(diagnostics, 'BUILD_ID_PATH', str(tmp_path / 'nope'))
+    assert 'Build:         (not recorded)' in dict(diagnostics.collect())['versions.txt']
+    f = tmp_path / 'BUILD_ID'
+    f.write_text('C:\\Users\\someone\\secret path', encoding='utf8')          # anything but a short version+commit token is dropped
+    monkeypatch.setattr(diagnostics, 'BUILD_ID_PATH', str(f))
+    by = dict(diagnostics.collect())
+    assert 'Build:         (not recorded)' in by['versions.txt'] and 'someone' not in by['versions.txt'] + by['MANIFEST.txt']

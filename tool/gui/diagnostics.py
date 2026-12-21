@@ -40,12 +40,26 @@ def _lib(name):
     except Exception as e:
         return 'MISSING (%s: %s)' % (type(e).__name__, e)
 
+# A packaged build can write "<version>+<commit>" here (the Linux AppImage build of the sister tool does); source
+# checkouts and today's Windows build have no such file, so the bundle says "(not recorded)".
+BUILD_ID_PATH = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'BUILD_ID')
+
+def _build_id():
+    """Which build this is, so a bundle can say whether it came from the build that has a given fix. Only a short
+    version+commit token is accepted: anything else in the file is treated as not recorded."""
+    try:
+        s = open(BUILD_ID_PATH, encoding='utf8').read().strip()
+    except OSError:
+        return '(not recorded)'
+    return s if re.fullmatch(r'[0-9A-Za-z.+_-]{1,80}', s) else '(not recorded)'
+
 def _versions_text():
     txt = '\n'.join([
         'NHL 27 Roster Editor - diagnostics',
         'Created: ' + time.strftime('%Y-%m-%d %H:%M:%S'),
         '',
         'Tool version:  ' + version.__version__,
+        'Build:         ' + _build_id(),
         'Python:        ' + platform.python_version() + '  (' + sys.executable + ')',
         'Platform:      ' + platform.platform(),
         'lz4:           ' + _lib('lz4'),
@@ -133,6 +147,7 @@ def collect(m=None, log=()):
     ]
     manifest = ['Diagnostics bundle - created ' + time.strftime('%Y-%m-%d %H:%M:%S'),
                 'Tool version: ' + version.__version__,
+                'Build: ' + _build_id(),
                 'This bundle contains no save data: no player names, ratings or roster rows.', '',
                 'Files:']
     manifest += ['%s  (%d bytes)' % (fn, len(text)) for fn, text in entries]
