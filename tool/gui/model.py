@@ -814,6 +814,7 @@ class Model:
         self._loaded_P = self.d.P.rec_cnt
         self._capture_baseline()
         n = len(self.edited); self.snap = {}; self.edited = set(); self.num_snap = {}
+        self.log = []     # the footer's "Unsaved changes" list: what was just written is no longer unsaved
         try: ph = ensure_portrait_placeholders(self.d)
         except Exception: ph = 0
         return {'target': target, 'saved_label': slot_label(target), 'backup': os.path.basename(backup) if backup else None, 'crc_bad': bad, 'players_edited': n, 'placeholders': ph, 'faces': faces, 'spot_copies': spots}
