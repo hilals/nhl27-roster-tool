@@ -89,8 +89,17 @@ def test_real_save_callup_rows_swap_with_a_leftover_and_the_rest_stay(real_save,
     assert a['moved'] == 1 and not a['failed']
     assert d.player_get(x['id'], 'dXSB') == T                       # called up
     assert d.player_get(y, 'dXSB') > 32 and d.player_get(y, 'dbBW') == T     # the leftover went down, still owned by the club
-    if stay:                                                        # no leftover to swap with: nobody real goes down
-        s = stay[0]; before = d.player_get(s['id'], 'dXSB')
+    # The check offers each club's leftover once: a club with two parked players and one leftover gets one call-up and one
+    # "parked" row. Until the other call-ups are applied that leftover is still free, so a parked player of such a club
+    # would be swapped in, not refused. Apply every call-up first; then no club has a leftover left to swap with.
+    rest = [u['id'] for u in ups[1:]]
+    if rest:
+        m.journal.begin('move')
+        a = so.apply_moves(m, rest)
+        m.journal.commit(label='callups')
+        assert a['moved'] == len(rest) and not a['failed']
+    for s in stay:                                                  # no leftover to swap with: nobody real goes down
+        before = d.player_get(s['id'], 'dXSB')
         a = so.apply_moves(m, [s['id']])
-        assert a['moved'] == 0 and len(a['failed']) == 1 and 'stays on the farm team' in a['failed'][0]
+        assert a['moved'] == 0 and len(a['failed']) == 1 and 'stays on the farm team' in a['failed'][0], (s['name'], s['team'], a)
         assert d.player_get(s['id'], 'dXSB') == before
