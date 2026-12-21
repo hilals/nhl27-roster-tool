@@ -68,6 +68,11 @@ $('#patchPrev').addEventListener('click',async()=>{const f=$('#patchFile').files
       catch(e){say(e.message,'err')}});
   }catch(e){say(e.message,'err')}});
 const afBtn=$('#afBtn');if(afBtn)afBtn.onclick=async()=>{try{const r=await api('/api/autofix',{});setStatus(r);say(r.message,r.failed.length?'warn':'ok');refresh();$('#fixOut').innerHTML=''}catch(e){say(e.message,'err')}};
+$('#dfPrev').addEventListener('click',async()=>{const country=$('#dfCountry').checked;$('#fixOut').innerHTML='<div class="hint">Working… (downloads each player\'s NHL page)</div>';
+  try{const r=await api('/api/draftfix',{apply:false,country});const n=r.drafts+r.countries;
+    $('#fixOut').innerHTML=`<div class="sub">${r.drafts} player(s) would get their draft, ${r.countries} their country.</div><div class="issues">${r.lines.map(x=>'<div>'+esc(x)+'</div>').join('')}</div>`+(n?'<div class="bar"><button class="primary" id="dfGo" title="Fill in the listed draft and country values">Apply</button></div>':'');
+    if($('#dfGo'))$('#dfGo').addEventListener('click',async()=>{$('#fixOut').innerHTML='<div class="hint">Working…</div>';try{const a=await api('/api/draftfix',{apply:true,country});setStatus(a);say(a.message+' (not saved yet).','ok');$('#fixOut').innerHTML='';refresh()}catch(e){say(e.message,'err')}})}
+  catch(e){$('#fixOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}});
 $('#parkPrev').onclick=async()=>{$('#fixOut').innerHTML='<div class="hint">Working… (about a minute)</div>';
   try{const r=await api('/api/park',{apply:false});$('#fixOut').innerHTML=`<div class="sub">${r.moved} player(s) would be sent to their farm team, ${r.parent_fixes} farm-team player(s) would get the right owning NHL club.</div><div class="issues">${r.lines.map(x=>'<div>'+esc(x)+'</div>').join('')}</div>`+(r.moved||r.parent_fixes?'<div class="bar"><button class="primary" id="parkGo" title="Move the listed players to their farm teams">Apply</button></div>':'');
     if($('#parkGo'))$('#parkGo').onclick=async()=>{$('#fixOut').innerHTML='<div class="hint">Working…</div>';try{const a=await api('/api/park',{apply:true});setStatus(a);say(a.moved+' player(s) sent to their farm team (not saved yet).','ok');$('#fixOut').innerHTML='';refresh()}catch(e){say(e.message,'err')}}}catch(e){$('#fixOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};

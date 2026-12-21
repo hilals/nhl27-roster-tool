@@ -637,6 +637,9 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/autofix':
                     r = jop(need(), 'fix', lambda: ops.autofix(need(), b.get('team') or None), label='fix lines')
                     return self.send(200, {**r, **status()})
+                if u.path == '/api/draftfix':
+                    r = jop(need(), 'fix', lambda: ops.draft_fix(need(), bool(b.get('apply')), b.get('country', True) is not False), label='fill in draft and country')
+                    return self.send(200, {**r, **status()})
                 if u.path == '/api/park':
                     r = jop(need(), 'move', lambda: ops.park(need(), bool(b.get('apply'))), label='send to farm team')
                     return self.send(200, {**r, **status()})

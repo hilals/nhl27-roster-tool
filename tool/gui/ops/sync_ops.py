@@ -1,7 +1,7 @@
 """Real-NHL-roster check, create-missing, DFO sync and the saved API snapshot (issue #3: moved from ops.py)."""
 import os, time, shutil
 import sync, eaattr, nhlapi
-from .common import TOOL, G_, _label, _has_row
+from .common import TOOL, G_, _label, _has_row, _mark
 from .lines import lines_state, set_lines
 from .transfers import trade, replace, _bump_in, _set_owner, _went, move_to
 from . import numbers, myratings
@@ -270,6 +270,51 @@ def create_missing(m, api_ids):
     d._maps = None
     return {'created': done, 'lines': log, 'failed': failed}
 
+
+def draft_fix(m, apply=False, country=True):
+    """Fill in the real draft (and, with country=True, the birth country) of players the save lists as undrafted who
+    are on the NHL roster list (data/api32.txt), matched by name and birth year as create_missing does. Mostly players
+    Create missing made before it read the draft: they were all stored undrafted with a copied country. Players the
+    NHL lists as undrafted, or drafted by a team the game does not have, are left alone. Nothing is saved."""
+    from . import national
+    from .players import _draft, put_draft
+    api = nhlapi.load_cache(API_TXT)
+    if not api:
+        return {'drafts': 0, 'countries': 0, 'lines': ['No saved NHL roster list. Run Check real rosters with an internet connection first.'], 'applied': False}
+    by = {}
+    for pl in api.values():
+        for r in pl: by.setdefault((r[1], r[2]), []).append(r)
+    d = m.d; found = []
+    for i in range(d.P.n):
+        if not m.names[i][1] or d.player_get(i, 'YKzW') != 255: continue
+        y = d.player_get(i, 'qFnd') + 1900
+        rs = [r for r in by.get(m.names[i], []) if (r[5] or '')[:4].isdigit() and abs(int(r[5][:4]) - y) <= 1]
+        if len(rs) == 1: found.append((i, rs[0][0]))   # two namesakes born a year apart: don't guess
+    bios = nhlapi.bios([a for _, a in found], BIOS_JSON)
+    names = {v: k for k, v in national.COUNTRIES.items()}
+    lines = []; drafts = countries = 0; missing = 0; changed = []
+    for i, aid in found:
+        bio = bios.get(aid)
+        if not bio: missing += 1; continue
+        spec = {}; _bio_spec(spec, bio)
+        drt = _draft(spec); what = []
+        if drt:
+            what.append('drafted %d by %s (round %d, pick %d)' % (drt[0], nhlapi.draft_team(spec['draft_team']), drt[2], drt[1]))
+            if apply: put_draft(d, i, drt)
+            drafts += 1
+        c = spec.get('country')
+        if country and c is not None and c != d.player_get(i, national.NAT_TAG):
+            what.append('country %s -> %s' % (names.get(d.player_get(i, national.NAT_TAG), '?'), names[c]))
+            if apply: national.set_country(m, i, c)
+            countries += 1
+        if what:
+            lines.append('%s: %s' % (_label(m, i), ', '.join(what))); changed.append(i)
+    if missing:
+        lines.append('%d player(s) left as they are: their NHL page could not be downloaded.' % missing)
+    if apply and changed:
+        _mark(m, changed, 'Fix', 'draft / country filled in for %d player(s)' % len(changed))
+    return {'drafts': drafts, 'countries': countries, 'lines': lines, 'applied': bool(apply),
+            'message': 'Draft filled in for %d player(s), country for %d' % (drafts, countries)}
 
 
 # ---------------- Daily Faceoff sync

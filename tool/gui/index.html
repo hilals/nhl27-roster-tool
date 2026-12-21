@@ -175,7 +175,7 @@
       <button id="syncPrev" title="Fetch the source data and show what would change; nothing is changed until you apply">Preview changes</button>
       <label class="f" id="syncRfWrap" style="display:none"><input type="checkbox" id="syncRf"> refresh the data</label></div><div id="syncOut"></div></section>
   <section class="panel card tsec" data-sec="fix"><h3>Fix roster problems</h3>
-    <div class="sub">Two clean-up tools. Both only change the roster that is open; nothing is saved until you press Save.</div>
+    <div class="sub">Clean-up tools. They only change the roster that is open; nothing is saved until you press Save.</div>
     <div class="cform">
       <div class="cg"><h4>Check & repair lines</h4>
         <div class="sub" style="margin:0 0 12px">Scans all teams in a league for illegal line assignments (players duplicated in multiple slots, missing goalies, or players who left the team). View the flagged teams and repair them individually or all at once.</div>
@@ -188,6 +188,10 @@
       <div class="cg"><h4>Leftover NHL players</h4>
         <div class="sub" style="margin:0 0 12px">Finds real NHL players who are in the game but are neither on their NHL team nor on its farm team (AHL), for example free agents, and puts them on the farm team, because the game's NHL roster has no free spot for them. It also fixes the "owner" NHL club shown for players already on a farm team. You see a preview first.</div>
         <button id="parkPrev" title="Preview moving NHL-owned players who are not on an NHL roster down to their farm team">Send leftover NHL players to their farm team (preview)</button></div>
+      <div class="cg"><h4>Draft and country of created players</h4>
+        <div class="sub" style="margin:0 0 12px">Players made with Create missing before it read the draft were all stored as undrafted, with the country of the player they were built from. This finds players the roster lists as undrafted who are on the NHL roster list (same name and birth year), and fills in their real draft year, team, round and pick, and their birth country. Players the NHL lists as undrafted stay as they are. Uses the NHL roster list from Check real rosters and downloads each player's NHL page. You see a preview first.</div>
+        <label style="display:block;margin:0 0 12px"><input type="checkbox" id="dfCountry" checked> Also set the country from the birth country (decide now: a player whose draft is filled in is not looked at again)</label>
+        <button id="dfPrev" title="Show whose draft and country would be filled in; changes nothing">Fill in draft and country (preview)</button></div>
       <div id="fixOut"></div>
     </div>
   </section>

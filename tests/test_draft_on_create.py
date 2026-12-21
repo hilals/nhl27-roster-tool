@@ -93,3 +93,49 @@ def test_real_save_created_player_carries_the_draft(real_save, pos):
     assert [d.player_get(newp, t) for t in DRAFT_TAGS] == [123, 37, 2, sync.TRI_TEAM0['WPG'] + 1]
     newp, _ = ops.create_free_agent(m, dict(base, last='Undrafted' + pos))
     assert [d.player_get(newp, t) for t in DRAFT_TAGS] == [255, 0, 0, 0]   # what the game's own undrafted carry
+
+
+class DraftDB:
+    def __init__(self): self.p = {}
+    def player_put(self, i, tag, v): self.p[tag] = v
+
+
+def test_put_draft():
+    d = DraftDB(); player_ops.put_draft(d, 0, (2016, 7, 1, 23))
+    assert d.p == {'YKzW': 116, 'tTfW': 7, 'ccjU': 1, 'vgWu': 23}
+    player_ops.put_draft(d, 0, None)
+    assert d.p == {'YKzW': 255, 'tTfW': 0, 'ccjU': 0, 'vgWu': 0}
+
+
+def _plant(m, tmp_path, monkeypatch, bios):
+    """Three skaters of the save made undrafted Canadians, listed in a made-up NHL roster file with ids 1-3."""
+    d = m.d
+    ps = [i for i in range(d.P.n) if m.names[i][1] and d.player_get(i, 'dXSB') == 0][:3]
+    lines = []
+    for k, i in enumerate(ps, 1):
+        player_ops.put_draft(d, i, None); ops.national.set_country(m, i, ops.national.COUNTRIES['Canada'])
+        f, l = m.names[i]; y = d.player_get(i, 'qFnd') + 1900
+        lines.append('%d,%s,%s,10,C,%d-01-01' % (k, f, l, y))
+    api = tmp_path / 'api32.txt'; api.write_text('BOS|' + ';'.join(lines) + '\n', encoding='utf8')
+    bio = tmp_path / 'bios.json'; bio.write_text(json.dumps(bios))
+    monkeypatch.setattr(sync_ops, 'API_TXT', str(api)); monkeypatch.setattr(sync_ops, 'BIOS_JSON', str(bio))
+    return ps
+
+
+def test_real_save_draft_fix(real_save, tmp_path, monkeypatch):
+    m = _model(real_save); d = m.d
+    a, b, c = _plant(m, tmp_path, monkeypatch, {
+        '1': {'draft': [2023, 'ARI', 3, 70], 'country': 'SWE'},   # drafted by a moved franchise, born in Sweden
+        '2': {'draft': None, 'country': 'CAN'},                   # really undrafted Canadian: nothing to do
+        '3': {'draft': [1994, 'QUE', 1, 12], 'country': 'NLD'}})  # team and country the game doesn't have
+    before = [[d.player_get(i, t) for t in DRAFT_TAGS + ('Lelh',)] for i in (a, b, c)]
+    r = ops.draft_fix(m)
+    assert (r['drafts'], r['countries'], r['applied']) == (1, 1, False) and len(r['lines']) == 1
+    assert 'drafted 2023 by UTA (round 3, pick 70)' in r['lines'][0] and 'Canada -> Sweden' in r['lines'][0]
+    assert [[d.player_get(i, t) for t in DRAFT_TAGS + ('Lelh',)] for i in (a, b, c)] == before   # preview writes nothing
+    assert ops.draft_fix(m, apply=True, country=False)['countries'] == 0
+    assert [d.player_get(a, t) for t in DRAFT_TAGS] == [123, 70, 3, sync.TRI_TEAM0['UTA'] + 1]
+    assert d.player_get(a, 'Lelh') == ops.national.COUNTRIES['Canada'] and a in m.edited
+    r = ops.draft_fix(m, apply=True)   # a has a draft now, so he is no longer looked at: the country stays
+    assert (r['drafts'], r['countries'], r['lines']) == (0, 0, [])
+    assert [[d.player_get(i, t) for t in DRAFT_TAGS + ('Lelh',)] for i in (b, c)] == before[1:]

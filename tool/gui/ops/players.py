@@ -31,6 +31,13 @@ def _draft(spec):
     return (dy, int(spec.get('draft_pick') or 0), int(spec.get('draft_round') or 0), sync.TRI_TEAM0[t] + 1)
 
 
+def put_draft(d, p, drt):
+    """Write a _draft() tuple to player p: draft year - 1900 (YKzW), overall pick (tTfW), round (ccjU), drafting team
+    number (vgWu). None writes undrafted: 255 / 0 / 0 / 0."""
+    y, pick, rnd, team = drt if drt else (2155, 0, 0, 0)
+    d.player_put(p, 'YKzW', y - 1900); d.player_put(p, 'tTfW', pick); d.player_put(p, 'ccjU', rnd); d.player_put(p, 'vgWu', team)
+
+
 def create(m, spec):
     """New player takes over the roster row of `replace_id` (who becomes a free agent).
     spec: first,last,pos(C/LW/RW/LD/RD/G),dob(YYYY-MM-DD),number,ovr,role,pot, optional draft_year/draft_pick/draft_round/draft_team(tri), replace_id"""
@@ -59,8 +66,7 @@ def create(m, spec):
         tmpl = A.pick_template(pos, ovr); d._next_w = next(A.free_ids)
         newp = newplayers.add_skater(d, m.sk, tmpl, (0, first[:24], last[:24], num, 'D' if g == 'D' else 'F', dob), 0, num, log=lambda s: None)
         d.player_put(newp, 'dXSB', t); y = int(dob[:4]); d.player_put(newp, 'qFnd', y - 1900); d.player_put(newp, 'oENT', y - 1881)
-        if drt: d.player_put(newp, 'YKzW', drt[0] - 1900); d.player_put(newp, 'tTfW', drt[1]); d.player_put(newp, 'ccjU', drt[2]); d.player_put(newp, 'vgWu', drt[3])
-        else: d.player_put(newp, 'YKzW', 255); d.player_put(newp, 'tTfW', 0); d.player_put(newp, 'ccjU', 0); d.player_put(newp, 'vgWu', 0)
+        put_draft(d, newp, drt)
         d.player_put(newp, 'dbBW', par)
         w = d.player_get(newp, 'wBIz'); k = tm.g(vr, 'XSWT'); d.put(d.L, d.lf, A.zrow[k], 'ykFq', w)
         d.player_put(out, 'dXSB', 0); d.player_put(out, 'dbBW', 0); tm.p(vr, 'sVRt', num)
@@ -93,8 +99,7 @@ def create_free_agent(m, spec):
         newp = newplayers.add_skater(d, m.sk, tmpl, (0, first[:24], last[:24], num, 'D' if g == 'D' else 'F', dob), 0, num, log=lambda s: None)
     d.player_put(newp, 'dXSB', 0); d.player_put(newp, 'dbBW', 0)
     y = int(dob[:4]); d.player_put(newp, 'qFnd', y - 1900); d.player_put(newp, 'oENT', y - 1881)
-    if drt: d.player_put(newp, 'YKzW', drt[0] - 1900); d.player_put(newp, 'tTfW', drt[1]); d.player_put(newp, 'ccjU', drt[2]); d.player_put(newp, 'vgWu', drt[3])
-    else: d.player_put(newp, 'YKzW', 255); d.player_put(newp, 'tTfW', 0); d.player_put(newp, 'ccjU', 0); d.player_put(newp, 'vgWu', 0)
+    put_draft(d, newp, drt)
     m.names[newp] = (first, last); d._maps = None
     det = m.detail(newp); dl = ovr - m.summary(newp)['ovr']
     ch = {'ovr': ovr, 'attrs': {kk: max(1, min(99, vv + dl)) for kk, vv in det['attrs'].items()}, 'role': role}
