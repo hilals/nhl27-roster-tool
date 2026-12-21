@@ -479,6 +479,13 @@ def _creator_pos(pos):
     g = group_of(pos)
     return 'G' if g == 'G' else ('LD' if g == 'D' else 'C')
 
+def _ensure_real(m):
+    """The AHL / league sync leaves a player on the real NHL list on his NHL club (see ahl_sync.plan), which needs the
+    real-roster check's result. When no check ran yet in this session, read it from the saved NHL rosters (no download)."""
+    if getattr(m, '_real', None) is None:
+        try: realcheck(m, refresh=False)
+        except Exception: m._real = {}
+
 def ahl_preview(m):
     """What the static AHL rosters file (data/ahl_rosters.txt, sources/ahl.py)
     would change in the open roster: moves between clubs / the free agents,
@@ -492,6 +499,7 @@ def ahl_preview(m):
     if not teams:
         return {'ok': False, 'error': 'data/ahl_rosters.txt is not present - put the static AHL rosters file in the data folder (see GUI_README.md) and try again',
                 'changes': [], 'unmatched': [], 'as_of': ''}
+    _ensure_real(m)
     p = ahl_sync.plan(m, teams)
     m._ahl_plan = p   # the plan the preview showed (apply recomputes its own)
     changes = []
@@ -522,6 +530,7 @@ def ahl_apply(m):
     if not teams:
         return {'applied': 0, 'lines': [], 'failed': ['data/ahl_rosters.txt is not present - put the static AHL rosters file in the data folder and try again']}
     d = m.d
+    _ensure_real(m)
     p = ahl_sync.plan(m, teams)
     if not p['moves'] and not p['adds']:
         return {'applied': 0, 'lines': [], 'failed': [], 'message': 'AHL rosters already match the open roster - nothing to do.'}
@@ -715,6 +724,7 @@ def sync_apply(m, source_key, selected):
         # the AHL file and the manual league files (issue #22) share one
         # plan / apply core; `league` picks the #21 policy base table
         from sources import ahl_sync
+        _ensure_real(m)
         p = ahl_sync.plan(m, teams, source_key=source_key, league=src.league)
         return _apply_ahl(m, p, src.changeset(m, teams), selected)
     # the registry can hold sources the Sync page previews but that have no

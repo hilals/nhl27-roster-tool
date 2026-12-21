@@ -304,6 +304,39 @@ def test_a_listed_free_agent_displaces_an_unlisted_player_and_the_sync_then_sett
     assert r2['applied'] == 0 and _teams_map(m) == after   # the player he displaced stays a free agent; nothing flips
 
 
+def test_a_player_on_the_real_nhl_list_is_not_sent_to_a_farm_club_and_the_sync_says_why():
+    """The second ping-pong: the real-roster check moves a real NHL player up to his club, the AHL file lists him on a
+    farm club, the sync moves him down, the check moves him up again, forever. The real NHL list wins."""
+    m = fresh(owner37=0)
+    listed = _players(m, 46, 54) + [_sp('Test02 Skater02', 'RW')]    # player 1 sits on Club001 (an NHL club) in the save
+    teams = _teams(m, None, None, listed)
+    assert [mv['id'] for mv in ahl_sync.plan(m, teams)['moves']] == [1]          # no check ran: the file moves him down
+    m._real = {1: 'ANA'}                                                          # the real NHL list has him on an NHL club
+    p = ahl_sync.plan(m, teams)
+    assert p['moves'] == []
+    assert any(n.get('id') == 1 and 'real NHL list' in n['text'] and 'ANA' in n['text'] for n in p['notes'])
+    assert 1 not in p['keep'].get(36, set())                                      # and he does not count as listed on the farm club
+
+
+def test_a_real_nhl_player_parked_on_the_farm_club_is_never_the_one_displaced(monkeypatch):
+    """The sync released real NHL players parked on a farm club to make room for a listed player, and the real-roster
+    check could not bring them back. They are pinned: the engine finds another victim, or the move does not happen."""
+    from sources import ahl as ahl_mod
+    m = fresh(owner37=0)
+    _make_spare_free_agents(m)
+    listed = _players(m, 44, 45) + _players(m, 46, 54)      # 44 (a free agent) is listed back on Club037, as in the test above
+    listed_ids = set(range(44, 54)) - {45}
+    on37 = [i for i in range(m.d.P.n) if m.d.player_get(i, 'dXSB') == 37 and i not in listed_ids]
+    assert on37
+    m._real = {i: 'ANA' for i in on37}                       # every player who could be displaced is a real NHL player
+    monkeypatch.setattr(ahl_mod, 'load_ahl', lambda path=None: {'Club037': [(p.name, p.pos, p.dob) for p in listed]})
+    before = _teams_map(m)
+    r = ops.ahl_apply(m)
+    assert r['applied'] == 0, r
+    assert _teams_map(m) == before                           # nobody was released, 44 is still a free agent
+    assert m.d.player_get(44, 'dXSB') == 0
+
+
 # ---------------------------------------------------------------- the matcher
 
 def _matcher(m):

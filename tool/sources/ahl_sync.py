@@ -92,7 +92,8 @@ def _where(m, number):
 def plan(m, teams, source_key='ahl', league='ahl'):
     """The full sync plan for (model state, source teams) - pure, see the module
     docstring. -> {'keep', 'covered', 'moves', 'adds', 'notes', 'unmatched'}
-    where `keep` is {team0: set of player ids the source lists on that team}
+    where `keep` is {team0: set of player ids that must stay on that team: the ones the source lists there, plus real
+    NHL players parked there (after a real-roster check)}
     (the apply path must never displace them when making room).
     `source_key` selects the search-and-link table consulted as a first-pass
     override before the name matcher (issue #20, sources/links.py);
@@ -103,6 +104,7 @@ def plan(m, teams, source_key='ahl', league='ahl'):
     am = AhlMatcher(m)
     keep, covered, seen_on = {}, {}, {}
     notes, moves, adds, unmatched = [], [], [], []
+    real = getattr(m, '_real', None) or {}     # {player id: NHL tri} from the real-roster check, when one has run
     for t in teams:
         t0 = _team0_of(m, t.name, league=league)
         if t0 is None:
@@ -140,8 +142,17 @@ def plan(m, teams, source_key='ahl', league='ahl'):
                                   'detail': 'not in the save - created with policy ratings; check the result'})
                 continue
             seen_on[i] = t.name
-            keep.setdefault(t0, set()).add(i)
             cur = d.player_get(i, 'dXSB')
+            tri = real.get(i)
+            if tri and t0 + 1 > 32 and cur != t0 + 1 and tri in sync.TRI_TEAM0:
+                # The real NHL list has him on an NHL club and the file puts him on a farm club. The roster check would only
+                # move him straight back (and the next sync down again, forever), so the real list wins and the user decides.
+                why = ('%s is on the real NHL list of %s but the file lists him on %s, so he is not moved there (the real-roster '
+                       'check would move him straight back). If he really was sent down, wait for the NHL list to catch up.' % (p.name, tri, t.name))
+                notes.append({'team': t.name, 'player': p.name, 'id': i, 'text': why})
+                unmatched.append({'team': t.name, 'name': p.name, 'pos': p.pos, 'detail': why})
+                continue
+            keep.setdefault(t0, set()).add(i)
             if cur == t0 + 1:
                 continue
             tgt = m.club_name(t0 + 1) or t.name
@@ -173,6 +184,14 @@ def plan(m, teams, source_key='ahl', league='ahl'):
             notes.append({'team': tname, 'player': name, 'id': i,
                           'text': '%s is not listed in the file, so he is left on %s unless a listed player needs his roster row' % (
                               name, m.club_name(t0 + 1) or tname)})
+    # A real NHL player parked on a farm club (his NHL club has no free roster row) is not the file's to displace: a listed
+    # player taking his row would release him to the free agents, and the real-roster check could not bring him back.
+    # Pinning him in `keep` makes the move engine pick another victim, or refuse the move when there is none.
+    for t0 in covered:
+        if t0 + 1 <= 32: continue
+        for i in real:
+            if m.names[i][1] and d.player_get(i, 'dXSB') == t0 + 1:
+                keep.setdefault(t0, set()).add(i)
     moves = _drop_blocked_moves(m, moves, keep, notes, unmatched)
     moves, adds = _drop_what_does_not_fit(m, covered, keep, moves, adds, notes, unmatched)
     return {'keep': keep, 'covered': covered, 'moves': moves, 'adds': adds, 'notes': notes, 'unmatched': unmatched}
