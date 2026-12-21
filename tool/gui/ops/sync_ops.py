@@ -582,6 +582,9 @@ def ahl_apply(m):
         except Exception as e:
             failed.append('%s: %s' % (name, e)); continue
         msg += myratings.apply_new(m, newp)          # issue 14: his card from the user's ratings list, if he is in it
+        # the file lists him there: the next create on this club must not take his row (it used to, a created player
+        # ranks first as a victim: no NHL owner and a low formula rating)
+        p['keep'].setdefault(a['t0'], set()).add(newp)
         applied += 1; log.append('%s created on %s (overall %d, %s). %s' % (name, a['team'], r['ovr'], r['from'], msg))
     ratings_policy.check_ratings_unchanged(m, snap)
     d._maps = None
@@ -959,6 +962,9 @@ def _apply_ahl(m, p, cs, selected):
         except Exception as e:
             failed.append('%s: %s' % (name, e)); continue
         msg += myratings.apply_new(m, newp)          # issue 14: his card from the user's ratings list, if he is in it
+        # the file lists him there: the next create on this club must not take his row (it used to, a created player
+        # ranks first as a victim: no NHL owner and a low formula rating)
+        p['keep'].setdefault(a['t0'], set()).add(newp)
         applied += 1; log.append('%s created on %s (overall %d, %s). %s' % (name, a['team'], r['ovr'], r['from'], msg))
     ratings_policy.check_ratings_unchanged(m, snap)
     d._maps = None

@@ -657,3 +657,43 @@ def test_ahlsync_apply_is_post_only_not_get(srv):
     # or a clear error; either way it is not a 404 "no such route")
     code, _ = req(srv, '/api/ahlsync/apply', {})
     assert code != 404, code
+
+
+def test_ahl_apply_never_pushes_out_a_player_it_created_a_moment_ago(real_save, monkeypatch):
+    """Two players created on one club in the same Apply: the second used to take the first one's roster row (a created
+    player has no NHL owner and a low formula rating, so he ranked first as the victim), and the first became a free
+    agent. Seen on Charlotte (Shuravin, then Hovorka). Each created player is now protected like a listed one."""
+    import leagues, model, ops
+    from ops.common import _has_row
+    from ops import sync_ops
+    from sources import ahl as ahl_mod
+    monkeypatch.setattr(model, 'SAVES', os.path.dirname(real_save))
+    m = model.Model(os.path.basename(real_save))
+    monkeypatch.setattr(sync_ops, '_ensure_real', lambda mm: setattr(mm, '_real', {}))
+    d = m.d
+    DPOS = ('LD', 'RD')
+    def ds(t):
+        return [i for i in range(d.P.n) if m.names[i][1] and d.player_get(i, 'dXSB') == t and _has_row(m, i)
+                and m.summary(i)['pos'] in DPOS]
+    n = next((t for t in range(37, 69) if leagues.league_of(t) is not None and leagues.league_of(t).key == 'ahl'
+              and m.club_name(t) and len(ds(t)) >= 2), None)
+    if n is None:
+        pytest.skip('the save has no AHL club with two defencemen holding rows')
+    out = ds(n)[:2]
+    for i in out:
+        d.player_put(i, 'dbBW', 1)      # the unlisted two are NHL-owned, so they rank after a created player as victims
+    known = ('C', 'LW', 'RW', 'LD', 'RD', 'G')
+    roster = []
+    for i in range(d.P.n):
+        if i in out or not m.names[i][1] or d.player_get(i, 'dXSB') != n:
+            continue
+        pos = m.summary(i)['pos']
+        if pos in known:
+            roster.append((m.names[i][0] + ' ' + m.names[i][1], pos, '%04d-01-01' % (d.player_get(i, 'qFnd') + 1900)))
+    roster += [('Quentin Firstmade', 'D', '2005-01-01'), ('Quentin Secondmade', 'D', '2005-02-01')]
+    monkeypatch.setattr(ahl_mod, 'load_ahl', lambda path=None: {m.club_name(n): roster})
+    r = ops.ahl_apply(m)
+    assert not [f for f in r['failed'] if f.startswith('Quentin')], r
+    made = [next(i for i in range(d.P.n) if m.names[i] == ('Quentin', last)) for last in ('Firstmade', 'Secondmade')]
+    assert [d.player_get(i, 'dXSB') for i in made] == [n, n]          # the first one was a free agent
+    assert all(d.player_get(i, 'dXSB') != n for i in out)              # the two unlisted defencemen made the room
