@@ -198,12 +198,18 @@ def plan(m, teams, source_key='ahl', league='ahl'):
 
 
 def _same_name_in_save(m, full):
-    """The id of a player already in the save under exactly this name (the way create() splits it: the last word is the last
-    name), or None."""
+    """The id of a player already in the save under this name (the way create() splits it: the last word is the last
+    name), or None. First and last name are compared the way the matcher compares names (dfo_match.norm: accents, case
+    and punctuation ignored), so the feed's 'Mikul\u00e1\u0161 Hovorka' finds the save's 'Mikulas Hovorka' instead of becoming
+    a second player. An exact spelling wins over an accent-folded one."""
     parts = full.split()
     if len(parts) < 2: return None
     want = (' '.join(parts[:-1]), parts[-1])
-    return next((i for i in range(m.d.P.n) if m.names[i] == want), None)
+    exact = next((i for i in range(m.d.P.n) if m.names[i] == want), None)
+    if exact is not None: return exact
+    wf, wl = norm(want[0]), norm(want[1])
+    if not wl: return None
+    return next((i for i in range(m.d.P.n) if m.names[i][1] and norm(m.names[i][1]) == wl and norm(m.names[i][0]) == wf), None)
 
 
 _GROUP_NOUN = {'F': 'forward', 'D': 'defenceman', 'G': 'goalie'}

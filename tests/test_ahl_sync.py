@@ -246,6 +246,18 @@ def test_a_name_already_in_the_save_is_a_note_not_a_create_that_can_never_work()
     assert len(u) == 1 and 'born 1996' in u[0]['detail'] and 'born 2005' in u[0]['detail']
 
 
+def test_an_accented_spelling_of_a_name_in_the_save_is_a_note_not_a_second_player():
+    """The feed spells 'Mikul\u00e1\u0161 Hovorka', the save 'Mikulas Hovorka', and the birth years differ, so the matcher
+    does not take him. The namesake check compared raw strings and missed him, so every sync created a second
+    Hovorka. Names are compared the way the matcher compares them (accents and case ignored)."""
+    m = fresh()
+    m.names[5] = ('Mikulas', 'Hovorka')                       # id 5 is born 1996 and sits on Club002
+    t2 = _players(m, 23, 44) + [_sp('Mikul\u00e1\u0161 Hovorka', 'RW', '2005-01-01')]
+    p = ahl_sync.plan(m, _teams(m, _players(m, 1, 22), t2, None))
+    assert p['adds'] == []
+    assert len(_notes_with(p, 'a player with this exact name is already in the save')) == 1
+
+
 def test_a_move_the_roster_rows_forbid_is_a_note_not_a_change():
     """A player who holds a second roster row on another pro team (a junior or European club) cannot be moved by the engine
     ('fix the roster problems first'); the preview used to offer him as a change that failed on every Apply."""
