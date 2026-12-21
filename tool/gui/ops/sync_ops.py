@@ -470,6 +470,15 @@ def dfo_apply(m, tris):
 
 
 # ---------------- AHL roster sync (issue #19, plan item 19)
+def _creator_pos(pos):
+    """The position the player creator wants (C / LW / RW / LD / RD / G) for a source position. A source may give only the
+    group: 'D' becomes a left defenceman and a generic 'F' (the feed's fallback, 195 of the 840 players in a fetched file)
+    a centre. It used to fall through to 'LD', so every created forward was a defenceman on a defenceman's roster row."""
+    from ratings_policy import group_of
+    if pos in ('C', 'LW', 'RW', 'LD', 'RD', 'G'): return pos
+    g = group_of(pos)
+    return 'G' if g == 'G' else ('LD' if g == 'D' else 'C')
+
 def ahl_preview(m):
     """What the static AHL rosters file (data/ahl_rosters.txt, sources/ahl.py)
     would change in the open roster: moves between clubs / the free agents,
@@ -532,9 +541,7 @@ def ahl_apply(m):
         first, last = ' '.join(parts[:-1]), parts[-1]
         if len(a['src'].dob) != 10:
             failed.append('%s: the file has no birth date - create him manually' % name); continue
-        pos = a['src'].pos
-        if pos not in ('C', 'LW', 'RW', 'LD', 'RD', 'G'):   # the file may say 'D'; the creator wants a side
-            pos = 'G' if ratings_policy.group_of(pos) == 'G' else 'LD'
+        pos = _creator_pos(a['src'].pos)
         g = ratings_policy.group_of(pos)
         t1 = a['t0'] + 1
         cands = []
@@ -910,9 +917,7 @@ def _apply_ahl(m, p, cs, selected):
         first, last = ' '.join(parts[:-1]), parts[-1]
         if len(a['src'].dob) != 10:
             failed.append('%s: the source has no birth date - create him manually' % name); continue
-        pos = a['src'].pos
-        if pos not in ('C', 'LW', 'RW', 'LD', 'RD', 'G'):   # a source may say 'D'; the creator wants a side
-            pos = 'G' if ratings_policy.group_of(pos) == 'G' else 'LD'
+        pos = _creator_pos(a['src'].pos)
         g = ratings_policy.group_of(pos)
         t1 = a['t0'] + 1
         cands = []

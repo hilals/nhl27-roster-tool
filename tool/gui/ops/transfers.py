@@ -255,6 +255,18 @@ def _first_empty_row(m, target, g):
             best = key
     return best[2] if best else None
 
+def _empty_row_count(m, target):
+    """How many empty roster rows (key bound to nobody) team number `target` has - the rows _first_empty_row chooses from."""
+    d = m.d; t0 = target - 1; L = d.L; n = 0
+    z = {d.get(L, d.lf, zi, 'vfEq'): zi for zi in range(L.rec_cnt)}
+    for r in range(d.E.n):
+        if d.get(d.E, d.ef, r, 'dXSB') != t0 or not d.in_use(r):     # the same rows _first_empty_row looks at
+            continue
+        k = d.get(d.E, d.ef, r, 'XSWT')
+        if k and k in z and d.get(L, d.lf, z[k], 'ykFq') == 0:
+            n += 1
+    return n
+
 def _occupied_rows(d):
     """{eGlu row: player wBIz} for every in-use row (toWX > 0) with a bound player."""
     L = d.L

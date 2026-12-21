@@ -247,7 +247,7 @@ function ahlDraw(r,extra){
       const okHtml=`<div class="rcok"><b>${a.applied} change(s) applied</b> to the open roster. Review them in the Teams / Players tabs, then press Save.</div>`;
       const failedHtml=a.failed.length?`<details style="margin:10px 0"><summary style="cursor:pointer;color:var(--warn)"><b>⚠️ ${a.failed.length} move(s) were skipped (click to view details)</b></summary>
         <div class="issues" style="max-height:200px;overflow-y:auto;margin:6px 0;line-height:1.6">
-          <div style="margin-bottom:6px;font-size:12px"><b>Why:</b> These players hold roster rows on multiple teams in the game (such as national, classic, or tournament teams). The tool safely leaves them alone to avoid breaking multi-team lineups.</div>
+          <div style="margin-bottom:6px;font-size:12px"><b>Why:</b> The reason is on each line. The preview already lists what cannot fit or cannot be moved as notes, so anything still here means the roster changed while applying.</div>
           ${a.failed.map(esc).join('<br>')}
         </div></details>`:'';
       ahlDraw(await api('/api/ahlsync'),okHtml+failedHtml);
