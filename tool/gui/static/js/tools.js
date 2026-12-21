@@ -2,7 +2,9 @@
 const ROLES={F:{1:'Franchise',2:'Elite',3:'Top 6 F',4:'Top 9 F',5:'Bottom 6 F',6:'AHL Top 6 F',7:'AHL Bottom 6 F'},D:{1:'Franchise',2:'Elite',3:'Top 4 D',4:'Top 6 D',5:'7th D',6:'AHL Top 2 D'},G:{1:'Franchise',2:'Elite',3:'Starter',4:'Fringe Starter',5:'Backup'}};
 function fillRoles(){const g=GRP[$('#cPos').value];$('#cRole').innerHTML=Object.entries(ROLES[g]).map(([k,v])=>`<option value="${k}"${(g=='G'?5:6)==k?' selected':''}>${k} — ${v}</option>`).join('')}
 $('#cPos').onchange=()=>{fillRoles();CREPL=null;$('#cWho').textContent='nobody chosen'};fillRoles();
-$('#cDT').innerHTML='<option value="">—</option>'+['ANA','BOS','BUF','CGY','CAR','CHI','COL','CBJ','DAL','DET','EDM','FLA','LAK','MIN','MTL','NSH','NJD','NYI','NYR','OTT','PHI','PIT','SJS','SEA','STL','TBL','TOR','UTA','VAN','VGK','WSH','WPG'].map(t=>`<option>${t}</option>`).join('');
+$('#cDT').innerHTML='<option value="">—</option>'+['ANA','BOS','BUF','CGY','CAR','CHI','COL','CBJ','DAL','DET','EDM','FLA','LAK','MIN','MTL','NSH','NJD','NYI','NYR','OTT','PHI','PIT','SJS','SEA','STL','TBL','TOR','UTA','VAN','VGK','WSH','WPG'].map(t=>`<option>${t}</option>`).join('')+
+  // moved franchises: the game files their picks under the club that plays there now (nhlapi.DRAFT_TEAM_ALIAS)
+  '<option value="ARI">ARI (shown as Utah)</option><option value="ATL">ATL (shown as Winnipeg)</option>';
 let CREPL=null;
 $('#cPick').onclick=()=>pickPlayer('Which player does the new player replace?','He becomes a free agent; the new player gets his roster row. Use a spare, a scratch or an AHL / junior filler.',GRP[$('#cPos').value],'ahl',id=>{CREPL=id;api('/api/player/'+id).then(p=>$('#cWho').textContent=p.first+' '+p.last+' ('+(p.team||p.club)+')')});
 const placeTeam=()=>$('input[name=cPlace]:checked').value==='team';
@@ -66,6 +68,11 @@ $('#patchPrev').addEventListener('click',async()=>{const f=$('#patchFile').files
       catch(e){say(e.message,'err')}});
   }catch(e){say(e.message,'err')}});
 const afBtn=$('#afBtn');if(afBtn)afBtn.onclick=async()=>{try{const r=await api('/api/autofix',{});setStatus(r);say(r.message,r.failed.length?'warn':'ok');refresh();$('#fixOut').innerHTML=''}catch(e){say(e.message,'err')}};
+$('#dfPrev').addEventListener('click',async()=>{const country=$('#dfCountry').checked;$('#fixOut').innerHTML='<div class="hint">Working… (downloads each player\'s NHL page)</div>';
+  try{const r=await api('/api/draftfix',{apply:false,country});const n=r.drafts+r.countries;
+    $('#fixOut').innerHTML=`<div class="sub">${r.drafts} player(s) would get their draft, ${r.countries} their country.</div><div class="issues">${r.lines.map(x=>'<div>'+esc(x)+'</div>').join('')}</div>`+(n?'<div class="bar"><button class="primary" id="dfGo" title="Fill in the listed draft and country values">Apply</button></div>':'');
+    if($('#dfGo'))$('#dfGo').addEventListener('click',async()=>{$('#fixOut').innerHTML='<div class="hint">Working…</div>';try{const a=await api('/api/draftfix',{apply:true,country});setStatus(a);say(a.message+' (not saved yet).','ok');$('#fixOut').innerHTML='';refresh()}catch(e){say(e.message,'err')}})}
+  catch(e){$('#fixOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}});
 $('#parkPrev').onclick=async()=>{$('#fixOut').innerHTML='<div class="hint">Working… (about a minute)</div>';
   try{const r=await api('/api/park',{apply:false});$('#fixOut').innerHTML=`<div class="sub">${r.moved} player(s) would be sent to their farm team, ${r.parent_fixes} farm-team player(s) would get the right owning NHL club.</div><div class="issues">${r.lines.map(x=>'<div>'+esc(x)+'</div>').join('')}</div>`+(r.moved||r.parent_fixes?'<div class="bar"><button class="primary" id="parkGo" title="Move the listed players to their farm teams">Apply</button></div>':'');
     if($('#parkGo'))$('#parkGo').onclick=async()=>{$('#fixOut').innerHTML='<div class="hint">Working…</div>';try{const a=await api('/api/park',{apply:true});setStatus(a);say(a.moved+' player(s) sent to their farm team (not saved yet).','ok');$('#fixOut').innerHTML='';refresh()}catch(e){say(e.message,'err')}}}catch(e){$('#fixOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};
