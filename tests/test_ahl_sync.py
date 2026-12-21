@@ -82,15 +82,18 @@ def test_cross_club_swap_plans_a_move_each_way():
     assert got[1][0].endswith('-> Club037') and got[1][1] == 'Club037'
 
 
-def test_unlisted_players_on_a_listed_team_become_free_agents():
+def test_unlisted_players_on_a_listed_team_are_noted_never_released():
     m = fresh(owner37=0)
     # Club037's file section lists only its two forwards 44 / 45. The farm players
-    # here have no NHL owner (owner37=0), so the unlisted-cleanup still dumps
-    # them to the free agents.
+    # here have no NHL owner (owner37=0). They are NOT released to the free agents:
+    # a release backfills the row with another free agent the file does not list
+    # either, and the next sync would flip the two back (each Apply changed the
+    # same players again). They stay, each with a note.
     cs = ahl_sync.changeset(m, _teams(m, _players(m, 0, 22), _players(m, 22, 44), [_sp('Test45 Skater45', 'RW'), _sp('Test46 Skater46', 'RW')]))
-    moves = _by_kind(cs, 'move')
-    assert {c.player_id for c in moves} == set(range(44, 66)) - {44, 45}
-    assert all(c.team == 'the free agents' and 'free agent' in c.detail for c in moves)
+    assert _by_kind(cs, 'move') == []
+    notes = _by_kind(cs, 'note')
+    assert {c.player_id for c in notes} == set(range(44, 66)) - {44, 45}
+    assert all('not listed in the file' in c.detail and 'owned by' not in c.detail for c in notes)
     assert not _by_kind(cs, 'add') and cs.unmatched == []
 
 
@@ -192,6 +195,52 @@ def test_a_player_listed_on_two_teams_keeps_the_first_listing():
     assert len(notes) == 1 and notes[0].player == 'Test45 Skater45'
     assert 'both Club037 and Club001' in notes[0].detail and 'kept on Club037' in notes[0].detail
     assert not _by_kind(cs, 'move') and cs.unmatched == []
+
+
+# ---------------------------------------------------------------- Apply settles (no flip-flopping)
+
+def _make_spare_free_agents(m):
+    """Free one forward (44), one defenceman (57) and one goalie (62) of Club037: each becomes a
+    free agent with no roster row, i.e. a 'spare' that release() would hand a vacated row to."""
+    for freed, taker in ((44, 45), (57, 56), (62, 63)):
+        lineup.remap_in(lineup.Team(m, 36), taker, freed)
+    assert all(m.d.player_get(p, 'dXSB') == 0 for p in (44, 57, 62))
+
+
+def _teams_map(m):
+    return [m.d.player_get(i, 'dXSB') for i in range(m.d.P.n)]
+
+
+def test_apply_twice_changes_nothing_the_second_time_with_spare_free_agents(monkeypatch):
+    """The ping-pong bug: the file lists only some of Club037's players. Apply used to release the
+    unlisted ones; each took a spare free agent as a backfill, who was unlisted too, so every later
+    Apply released the backfills and put the first players back (4 changes forever). Now nobody is
+    released on his own: the roster is left alone, and a second Apply is a no-op."""
+    from sources import ahl as ahl_mod
+    m = fresh(owner37=0)
+    _make_spare_free_agents(m)
+    listed = _players(m, 46, 54)
+    monkeypatch.setattr(ahl_mod, 'load_ahl', lambda path=None: {'Club037': [(p.name, p.pos, p.dob) for p in listed]})
+    before = _teams_map(m)
+    r1 = ops.ahl_apply(m)
+    assert r1['applied'] == 0 and not r1['failed'], r1
+    assert _teams_map(m) == before                         # nobody was released or backfilled
+    r2 = ops.ahl_apply(m)
+    assert r2['applied'] == 0 and _teams_map(m) == before
+
+
+def test_a_listed_free_agent_displaces_an_unlisted_player_and_the_sync_then_settles(monkeypatch):
+    from sources import ahl as ahl_mod
+    m = fresh(owner37=0)
+    _make_spare_free_agents(m)
+    listed = _players(m, 44, 45) + _players(m, 46, 54)      # 44 (a free agent) is listed back on Club037
+    monkeypatch.setattr(ahl_mod, 'load_ahl', lambda path=None: {'Club037': [(p.name, p.pos, p.dob) for p in listed]})
+    r1 = ops.ahl_apply(m)
+    assert r1['applied'] == 1 and not r1['failed'], r1
+    assert m.d.player_get(44, 'dXSB') == 37                 # he is back on the club
+    after = _teams_map(m)
+    r2 = ops.ahl_apply(m)
+    assert r2['applied'] == 0 and _teams_map(m) == after   # the player he displaced stays a free agent; nothing flips
 
 
 # ---------------------------------------------------------------- the matcher

@@ -496,8 +496,7 @@ def ahl_preview(m):
 
 def ahl_apply(m):
     """Apply the AHL roster sync to the open roster (not saved until you save).
-    Re-reads the file and the current roster, then: a save player on a listed
-    team who is in no source section becomes a free agent; a matched player on
+    Re-reads the file and the current roster, then: a matched player on
     the wrong club is moved by the issue #13 move engine, where the players
     the file lists on the target team are never displaced (`keep`); a player
     nobody in the save matches is created with the issue #21 policy ratings.
@@ -519,24 +518,14 @@ def ahl_apply(m):
         return {'applied': 0, 'lines': [], 'failed': [], 'message': 'AHL rosters already match the open roster - nothing to do.'}
     snap = ratings_policy.snapshot_ratings(m)
     applied = 0; log = []; failed = []
-    for mv in p['moves']:                                     # 1. players the file does not list become free agents
-        if mv['to'] != 0:
-            continue
-        try:
-            msg = move_to(m, mv['id'], 0)
-        except Exception as e:
-            failed.append('%s -> free agents: %s' % (mv['name'], e)); continue
-        applied += 1; log.append('%s: %s' % (mv['name'], msg))
-    for mv in p['moves']:                                     # 2. matched players go to their source team
-        if mv['to'] == 0:
-            continue
+    for mv in p['moves']:                                     # 1. matched players go to their source team (an unlisted player is displaced, never released on his own)
         try:
             # plan's keep dict is keyed by team0 (the team number minus one)
             msg = move_to(m, mv['id'], mv['to'], keep=p['keep'].get(mv['to'] - 1, ()))
         except Exception as e:
             failed.append('%s -> %s: %s' % (mv['name'], mv['team'], e)); continue
         applied += 1; log.append('%s: %s' % (mv['name'], msg))
-    for a in p['adds']:                                       # 3. nobody matches -> create with policy ratings
+    for a in p['adds']:                                       # 2. nobody matches -> create with policy ratings
         name = a['name']; parts = name.split()
         if len(parts) < 2:
             failed.append('%s: the file does not give a full name (first and last)' % name); continue
@@ -578,7 +567,7 @@ def ahl_apply(m):
 # order) and sync_apply executes exactly the selected changes, reusing each
 # source's apply machinery - DFO line / injury selections go through one
 # set_lines (#10) call per team, the AHL selections through the issue #19
-# plan (releases, then keep-protected moves, then policy-rating creates).
+# plan (keep-protected moves, then policy-rating creates).
 # The changeset is recomputed in the current state before applying: a
 # selected id that no longer exists in it is reported failed, never
 # silently skipped.
@@ -880,7 +869,7 @@ def _apply_dfo(m, plans, cs, selected):
 
 def _apply_ahl(m, p, cs, selected):
     """The selected entries of the issue #19 plan, in the same order and with
-    the same machinery as ahl_apply: releases first, then moves (the players
+    the same machinery as ahl_apply: moves first (the players
     the source lists on the target team are never displaced), then creates
     with the signed-off #21 policy ratings. `p` is the plan recomputed in the
     current state, so the keep set and the victim search see the file in
@@ -908,19 +897,13 @@ def _apply_ahl(m, p, cs, selected):
         return {'applied': 0, 'lines': ['Nothing to apply - the selection matches no change.'], 'failed': failed}
     snap = ratings_policy.snapshot_ratings(m)
     applied = 0; log = []
-    for mv in [x for x in pmoves if x['to'] == 0]:                 # 1. players the source does not list become free agents
-        try:
-            msg = move_to(m, mv['id'], 0)
-        except Exception as e:
-            failed.append('%s -> free agents: %s' % (mv['name'], e)); continue
-        applied += 1; log.append('%s: %s' % (mv['name'], msg))
-    for mv in [x for x in pmoves if x['to'] != 0]:                 # 2. matched players go to their source team
+    for mv in pmoves:                                              # 1. matched players go to their source team (an unlisted player is displaced, never released on his own)
         try:
             msg = move_to(m, mv['id'], mv['to'], keep=p['keep'].get(mv['to'] - 1, ()))
         except Exception as e:
             failed.append('%s -> %s: %s' % (mv['name'], mv['team'], e)); continue
         applied += 1; log.append('%s: %s' % (mv['name'], msg))
-    for a in pads:                                                 # 3. nobody matches -> create with policy ratings
+    for a in pads:                                                 # 2. nobody matches -> create with policy ratings
         name = a['name']; parts = name.split()
         if len(parts) < 2:
             failed.append('%s: the source does not give a full name (first and last)' % name); continue

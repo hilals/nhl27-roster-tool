@@ -12,11 +12,11 @@ per the issue #17 contract in sources/base.py):
   he is also listed in `unmatched` so the user checks the creation is the right
   person (a sync never silently invents players);
 - moves: a matched player who is on another team / the free agents -> move him
-  to his source team (the issue #13 move engine), and - the inverse case - a
-  save player on an in-file team who appears in no source section becomes a
-  free agent ('move' to 0), unless he is owned by an NHL club (dbBW 1-32):
-  a veteran or prospect parked on a farm team is left in place with a note,
-  so the sync never dumps an NHL player to the free agents;
+  to his source team (the issue #13 move engine). A save player on an in-file
+  team who appears in no source section is left in place with a note, never
+  released: a release backfills his row with another unlisted free agent, so
+  the next sync would flip the two back and forth. An incoming listed player
+  still displaces him through the move engine;
 - notes: a source team that maps to no in-game club (its players go to
   `unmatched`, never created), and a player listed on two source sections
   (mid-season trade in the file: the first listing wins, the established
@@ -140,26 +140,27 @@ def plan(m, teams, source_key='ahl', league='ahl'):
                 moves.append({'id': i, 'name': p.name, 'pos': p.pos, 'team': tgt, 'to': t0 + 1,
                               'detail': '%s -> %s' % (_where(m, cur), tgt)})
     # a save player on an in-file team who appears in no source section: the
-    # file says the team does not carry him -> free agent (a 'move' to 0),
-    # EXCEPT a player owned by an NHL club (dbBW 1-32): a veteran or prospect
-    # parked on a farm team is not a roster gap, so dumping him to the free
-    # agents just because the minor-league file does not list him would
-    # orphan him - he is left where he is, with a note (fix-transfers-
-    # multi-team-rows).
+    # file does not carry him, but he is NEVER released to the free agents here.
+    # Releasing hands his roster row to a spare free agent who is not in the file
+    # either, so the next sync would release that filler and put the first player
+    # back, forever (each Apply flipped the same players). An incoming listed
+    # player still displaces an unlisted one through the move engine (the
+    # unlisted are the candidates; the listed are in `keep`), so a team ends up
+    # right wherever the file has someone to bring in. The rest stay, with a note.
     for t0, tname in covered.items():
         for i in range(d.P.n):
             if not m.names[i][1] or i in seen_on or d.player_get(i, 'dXSB') != t0 + 1:
                 continue
             owner = d.player_get(i, 'dbBW')
-            if 1 <= owner <= 32:
-                name = m.names[i][0] + ' ' + m.names[i][1]
+            name = m.names[i][0] + ' ' + m.names[i][1]
+            if 1 <= owner <= 32:     # owned by an NHL club: a veteran or prospect parked on the farm (fix-transfers-multi-team-rows)
                 notes.append({'team': tname, 'player': name, 'id': i, 'unlisted': True,   # issue #122: real-roster check offers a release
                               'text': '%s is owned by %s but is not listed in the file, so he is left on %s; move him to %s if he belongs with the NHL club' % (
                                   name, _where(m, owner), m.club_name(t0 + 1) or tname, _where(m, owner))})
                 continue
-            moves.append({'id': i, 'name': m.names[i][0] + ' ' + m.names[i][1],
-                          'pos': m.summary(i)['pos'], 'team': 'the free agents', 'to': 0,
-                          'detail': '%s -> free agent (not listed in the file)' % (m.club_name(t0 + 1) or tname)})
+            notes.append({'team': tname, 'player': name, 'id': i,
+                          'text': '%s is not listed in the file, so he is left on %s unless a listed player needs his roster row' % (
+                              name, m.club_name(t0 + 1) or tname)})
     return {'keep': keep, 'covered': covered, 'moves': moves, 'adds': adds, 'notes': notes, 'unmatched': unmatched}
 
 

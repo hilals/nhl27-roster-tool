@@ -220,12 +220,13 @@ function ahlDraw(r,extra){
     <div class="rcwrap" style="max-height:220px;margin-top:6px">
       <table class="tbl"><thead><tr><th>Team</th><th>Player</th><th>Why</th></tr></thead>
       <tbody>`+r.unmatched.map(u=>`<tr><td>${esc(u.team)}</td><td>${esc(u.name)} ${esc(u.pos||'')}</td><td class="hint">${esc(u.detail||'')}</td></tr>`).join('')+`</tbody></table></div></details>`:'';
-  const changeTable=`<div class="rcsum" style="margin-top:10px"><b>${r.changes.length} change(s)</b> from the file of ${esc(r.as_of||'?')}</div>
+  const nAct=r.changes.filter(c=>c.kind!=='note').length,nNote=r.changes.length-nAct;   // notes are only to be read: they never enable Apply
+  const changeTable=`<div class="rcsum" style="margin-top:10px"><b>${nAct} change(s)</b>${nNote?' and '+nNote+' note(s)':''} from the file of ${esc(r.as_of||'?')}</div>
     <div class="rcwrap" style="max-height:320px"><table class="tbl"><thead><tr><th>Change</th><th>Player</th><th>Detail</th></tr></thead><tbody>${rows}</tbody></table></div>${un}
-    <div class="bar" style="margin-top:12px"><button class="primary" id="ahlApply" title="Apply the changes to the open roster (one undoable operation; not saved to the file until you press Save)" ${r.changes.length?'':'disabled'}>Apply to open roster</button></div>`;
+    <div class="bar" style="margin-top:12px"><button class="primary" id="ahlApply" title="Apply the changes to the open roster (one undoable operation; not saved to the file until you press Save)" ${nAct?'':'disabled'}>Apply to open roster</button></div>`;
   $('#ahlOut').innerHTML=(extra||'')+changeTable;
   $('#ahlApply').addEventListener('click',async()=>{
-    if(!confirm('Apply the AHL roster changes to the open roster?\n\nPlayers the file does not list on a club become free agents, and players it lists that are missing are created with policy ratings. Existing players\' ratings are never touched. One Undo takes it all back; nothing is written to disk until you save.'))return;
+    if(!confirm('Apply the AHL roster changes to the open roster?\n\nPlayers the file lists on another club are moved (a player the file does not list gives up his roster row to them), and players it lists that are missing are created with policy ratings. Players the file does not list are never released on their own. Existing players\' ratings are never touched. One Undo takes it all back; nothing is written to disk until you save.'))return;
     const btn=$('#ahlApply');
     btn.disabled=true;
     btn.textContent='Applying changes…';
