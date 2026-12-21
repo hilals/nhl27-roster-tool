@@ -37,6 +37,34 @@ def _page(slug, timeout=20):
     return json.loads(mt.group(1))['props']['pageProps']
 
 
+# Daily Faceoff team page slug -> tri code. Since late 2026 the page lists the teams as 'nhlTeams'
+# ({slug, name}, no abbreviation) instead of 'sortedTeams' ({shortName, slug}).
+SLUG_TRI = {
+    'anaheim-ducks': 'ANA', 'boston-bruins': 'BOS', 'buffalo-sabres': 'BUF', 'calgary-flames': 'CGY',
+    'carolina-hurricanes': 'CAR', 'chicago-blackhawks': 'CHI', 'colorado-avalanche': 'COL',
+    'columbus-blue-jackets': 'CBJ', 'dallas-stars': 'DAL', 'detroit-red-wings': 'DET', 'edmonton-oilers': 'EDM',
+    'florida-panthers': 'FLA', 'los-angeles-kings': 'LAK', 'minnesota-wild': 'MIN', 'montreal-canadiens': 'MTL',
+    'nashville-predators': 'NSH', 'new-jersey-devils': 'NJD', 'new-york-islanders': 'NYI', 'new-york-rangers': 'NYR',
+    'ottawa-senators': 'OTT', 'philadelphia-flyers': 'PHI', 'pittsburgh-penguins': 'PIT', 'san-jose-sharks': 'SJS',
+    'seattle-kraken': 'SEA', 'st-louis-blues': 'STL', 'tampa-bay-lightning': 'TBL', 'toronto-maple-leafs': 'TOR',
+    'utah-mammoth': 'UTA', 'utah-hockey-club': 'UTA', 'arizona-coyotes': 'UTA', 'vancouver-canucks': 'VAN',
+    'vegas-golden-knights': 'VGK', 'washington-capitals': 'WSH', 'winnipeg-jets': 'WPG',
+}
+
+
+def _slugs(pp):
+    """{tri: page slug} from a team page's team list (old 'sortedTeams' or current 'nhlTeams' layout)."""
+    if pp.get('sortedTeams'):
+        return {ALIAS.get(t['shortName'], t['shortName']): t['slug'] for t in pp['sortedTeams']}
+    teams = pp.get('nhlTeams')
+    if not teams: raise ValueError('Daily Faceoff page layout changed (no team list)')
+    out = {SLUG_TRI[t['slug']]: t['slug'] for t in teams if t.get('slug') in SLUG_TRI}
+    unknown = [t.get('slug') for t in teams if t.get('slug') not in SLUG_TRI]
+    if unknown and len(out) < len(sync.TRI_TEAM0):
+        raise ValueError('unknown Daily Faceoff team page(s): ' + ', '.join(map(str, unknown)))
+    return out
+
+
 def _team(pp):
     c = pp['combinations']
     pl = [{'name': p['name'], 'pos': p.get('positionIdentifier', ''), 'group': p.get('groupIdentifier', ''), 'inj': (p.get('injuryStatus') or '').lower()} for p in c.get('players', [])]
@@ -101,7 +129,7 @@ def fetch_all(refresh=True, max_age=6 * 3600, teams=None):
         first = None
         if want is None or any(t not in slugs for t in want):
             first = _page('montreal-canadiens')
-            slugs = {ALIAS.get(t['shortName'], t['shortName']): t['slug'] for t in first['sortedTeams']}
+            slugs = _slugs(first)
         get = sorted(slugs) if want is None else want
         miss = [t for t in get if t not in slugs]
         if miss: raise ValueError('no Daily Faceoff page for ' + ', '.join(miss))
