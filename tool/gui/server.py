@@ -346,7 +346,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, need().detail(int(u.path.rsplit('/', 1)[1])))
             self.send(404, {'error': 'not found'})
         except Exception as e:
-            traceback.print_exc(); self.send(400, {'error': str(e)})
+            traceback.print_exc(); self.send(400, {'error': str(e) or type(e).__name__})      # a bare exception (StopIteration) used to show as an empty 'Bad Request'
     def do_POST(self):
         if not self._host_ok():   # issue #15: stop DNS rebinding before anything else
             return self._refuse('This request did not come from the editor page (Host: %s). Only the editor itself can talk to it.' % (self.headers.get('Host') or 'none'))
@@ -725,7 +725,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {'changes': ch, 'player': det, 'warning': det['ovr_check']['warning'], **status()})
             self.send(404, {'error': 'not found'})
         except Exception as e:
-            traceback.print_exc(); self.send(400, {'error': str(e), 'code': getattr(e, 'code', '')})      # code: lets the page tell "no rosters yet" from "wrong folder"
+            traceback.print_exc(); self.send(400, {'error': str(e) or type(e).__name__, 'code': getattr(e, 'code', '')})      # code: lets the page tell "no rosters yet" from "wrong folder"
 
 class Srv(ThreadingHTTPServer):
     allow_reuse_address = False     # on Windows SO_REUSEADDR lets a 2nd copy bind the same port, so an OLD server keeps answering
