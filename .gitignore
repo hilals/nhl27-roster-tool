@@ -35,6 +35,7 @@ data/my_ratings.json.new
 # Generated API caches & diagnostic logs
 data/api32.txt
 data/api32_hands.json
+data/api32_bios.json
 data/api9.txt
 data/bio.txt
 data/draft_picks.txt

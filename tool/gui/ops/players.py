@@ -17,6 +17,20 @@ def _country(spec):
     return c
 
 
+def _draft(spec):
+    """(year, overall pick, round, drafting team number) from spec's draft_* keys, or None = undrafted.
+    Undrafted is draft year 255 with pick, round and team 0: the game shows that as "Undrafted" (checked on the
+    shipped Panarin and on a created player, 2026-12-21). A year without a team used to be dropped silently, which
+    left the player undrafted; it is refused now. ATL / PHX / ARI picks go under Winnipeg / Utah, as the game files them."""
+    import nhlapi
+    dy = int(spec.get('draft_year') or 0); tri = spec.get('draft_team') or ''
+    if not dy: return None
+    if not 1900 < dy < 2155: raise ValueError('draft year must be a year such as 2024, or empty for undrafted')
+    t = nhlapi.draft_team(tri) if tri else None
+    if t is None: raise ValueError('pick the team that drafted him, or leave the draft year empty for undrafted')
+    return (dy, int(spec.get('draft_pick') or 0), int(spec.get('draft_round') or 0), sync.TRI_TEAM0[t] + 1)
+
+
 def create(m, spec):
     """New player takes over the roster row of `replace_id` (who becomes a free agent).
     spec: first,last,pos(C/LW/RW/LD/RD/G),dob(YYYY-MM-DD),number,ovr,role,pot, optional draft_year/draft_pick/draft_round/draft_team(tri), replace_id"""
@@ -36,8 +50,7 @@ def create(m, spec):
     num = int(spec.get('number') or 0)
     if not num or num in used: num = next(x for x in list(range(40, 99)) + list(range(10, 40)) if x not in used)
     par = d.player_get(out, 'dbBW') if t > 32 else t
-    dy = int(spec.get('draft_year') or 0)
-    drt = (dy, int(spec.get('draft_pick') or 0), int(spec.get('draft_round') or 0), sync.TRI_TEAM0[spec['draft_team']] + 1) if dy and spec.get('draft_team') else None
+    drt = _draft(spec)
     if not hasattr(d, '_next_oaz'): d._next_oaz = max(d.player_get(p, 'oazN') for p in range(d.P.n)) + 1
     if g == 'G':
         gmk = goalie_create.GoalieMaker(m, exclude=A.nhl)
@@ -70,8 +83,7 @@ def create_free_agent(m, spec):
     g = 'G' if pos == 'G' else ('D' if pos in ('LD', 'RD') else 'F')
     ovr = int(spec['ovr']); role = int(spec['role']); pot = spec['pot']; A = _ahl(m)
     num = int(spec.get('number') or 0) or 88
-    dy = int(spec.get('draft_year') or 0)
-    drt = (dy, int(spec.get('draft_pick') or 0), int(spec.get('draft_round') or 0), sync.TRI_TEAM0[spec['draft_team']] + 1) if dy and spec.get('draft_team') else None
+    drt = _draft(spec)
     if not hasattr(d, '_next_oaz'): d._next_oaz = max(d.player_get(p, 'oazN') for p in range(d.P.n)) + 1
     if g == 'G':
         gmk = goalie_create.GoalieMaker(m, exclude=A.nhl); tmpl = gmk.template(ovr); d._next_w = next(A.free_ids)

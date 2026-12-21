@@ -2,7 +2,9 @@
 const ROLES={F:{1:'Franchise',2:'Elite',3:'Top 6 F',4:'Top 9 F',5:'Bottom 6 F',6:'AHL Top 6 F',7:'AHL Bottom 6 F'},D:{1:'Franchise',2:'Elite',3:'Top 4 D',4:'Top 6 D',5:'7th D',6:'AHL Top 2 D'},G:{1:'Franchise',2:'Elite',3:'Starter',4:'Fringe Starter',5:'Backup'}};
 function fillRoles(){const g=GRP[$('#cPos').value];$('#cRole').innerHTML=Object.entries(ROLES[g]).map(([k,v])=>`<option value="${k}"${(g=='G'?5:6)==k?' selected':''}>${k} — ${v}</option>`).join('')}
 $('#cPos').onchange=()=>{fillRoles();CREPL=null;$('#cWho').textContent='nobody chosen'};fillRoles();
-$('#cDT').innerHTML='<option value="">—</option>'+['ANA','BOS','BUF','CGY','CAR','CHI','COL','CBJ','DAL','DET','EDM','FLA','LAK','MIN','MTL','NSH','NJD','NYI','NYR','OTT','PHI','PIT','SJS','SEA','STL','TBL','TOR','UTA','VAN','VGK','WSH','WPG'].map(t=>`<option>${t}</option>`).join('');
+$('#cDT').innerHTML='<option value="">—</option>'+['ANA','BOS','BUF','CGY','CAR','CHI','COL','CBJ','DAL','DET','EDM','FLA','LAK','MIN','MTL','NSH','NJD','NYI','NYR','OTT','PHI','PIT','SJS','SEA','STL','TBL','TOR','UTA','VAN','VGK','WSH','WPG'].map(t=>`<option>${t}</option>`).join('')+
+  // moved franchises: the game files their picks under the club that plays there now (nhlapi.DRAFT_TEAM_ALIAS)
+  '<option value="ARI">ARI (shown as Utah)</option><option value="ATL">ATL (shown as Winnipeg)</option>';
 let CREPL=null;
 $('#cPick').onclick=()=>pickPlayer('Which player does the new player replace?','He becomes a free agent; the new player gets his roster row. Use a spare, a scratch or an AHL / junior filler.',GRP[$('#cPos').value],'ahl',id=>{CREPL=id;api('/api/player/'+id).then(p=>$('#cWho').textContent=p.first+' '+p.last+' ('+(p.team||p.club)+')')});
 const placeTeam=()=>$('input[name=cPlace]:checked').value==='team';

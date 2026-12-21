@@ -52,6 +52,7 @@ DENYLIST_PATTERNS = [
     # Dynamic API caches and local execution logs (must not be committed)
     (r"^data/api32\.txt(\.prev|\.new)?$", "Dynamic NHL API cache"),
     (r"^data/api32_hands\.json$", "Dynamic NHL API player hands cache"),
+    (r"^data/api32_bios\.json$", "Cached NHL API player draft/country data"),
     (r"^data/api9\.txt$", "Obsolete API test dump"),
     (r"^data/bio\.txt$", "Cached NHL API player bio data"),
     (r"^data/draft_picks\.txt$", "Cached NHL API draft picks"),

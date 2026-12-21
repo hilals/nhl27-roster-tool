@@ -22,6 +22,56 @@ def fetch_all(progress=None):
         if progress: progress(t, len(res[t]))
     return res
 
+# The game files picks of moved franchises under the club that plays there now: in the shipped NHL 27 roster
+# Kane / Bogosian (Atlanta) carry Winnipeg, Keller / Chychrun (Arizona) and Ekman-Larsson (Phoenix) carry Utah.
+DRAFT_TEAM_ALIAS = {'ATL': 'WPG', 'PHX': 'UTA', 'ARI': 'UTA'}
+
+# NHL birthCountry (ISO 3166 alpha-3) -> country name in gui/ops/national.COUNTRIES. Others are not in the game list.
+BIRTH_COUNTRY = {'CAN': 'Canada', 'USA': 'USA', 'AUT': 'Austria', 'BLR': 'Belarus', 'CHN': 'China', 'CZE': 'Czechia',
+                 'DNK': 'Denmark', 'FIN': 'Finland', 'FRA': 'France', 'DEU': 'Germany', 'GBR': 'Great Britain',
+                 'HUN': 'Hungary', 'ITA': 'Italy', 'JPN': 'Japan', 'KAZ': 'Kazakhstan', 'LVA': 'Latvia', 'NOR': 'Norway',
+                 'POL': 'Poland', 'RUS': 'Russia', 'SVK': 'Slovakia', 'SVN': 'Slovenia', 'KOR': 'South Korea',
+                 'SWE': 'Sweden', 'CHE': 'Switzerland', 'UKR': 'Ukraine'}
+
+def draft_team(tri):
+    """The current club a drafting team's picks are filed under (see DRAFT_TEAM_ALIAS); None if it is no NHL club now."""
+    tri = DRAFT_TEAM_ALIAS.get(tri, tri)
+    return tri if tri in TEAMS else None
+
+def parse_landing(j):
+    """The bio facts create_missing needs from a /player/<id>/landing answer:
+    {'draft': [year, tri, round, overall] or None (undrafted), 'country': ISO alpha-3 or ''}."""
+    dd = j.get('draftDetails') or None
+    draft = None
+    if dd and dd.get('year'):
+        draft = [int(dd['year']), dd.get('teamAbbrev') or '', int(dd.get('round') or 0), int(dd.get('overallPick') or 0)]
+    return {'draft': draft, 'country': j.get('birthCountry') or ''}
+
+def fetch_landing(pid, timeout=15):
+    url = f'https://api-web.nhle.com/v1/player/{int(pid)}/landing'
+    with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'nhl27-roster-sync'}), timeout=timeout) as r:
+        return parse_landing(json.load(r))
+
+def bios(ids, cache_path, timeout=15, fetch=None):
+    """Draft + country for NHL player ids: from the cache file, else downloaded (and cached). An id that cannot be
+    downloaded is left out, so the caller falls back to what it did before."""
+    fetch = fetch or (lambda pid: fetch_landing(pid, timeout))
+    try: cache = json.load(open(cache_path, encoding='utf8'))
+    except (OSError, ValueError): cache = {}
+    out = {}; changed = False; offline = False
+    for pid in ids:
+        k = str(int(pid))
+        if k not in cache:
+            if offline: continue   # one failed download: don't wait for a timeout per player
+            try: cache[k] = fetch(int(pid)); changed = True
+            except Exception: offline = True; continue
+        out[int(pid)] = cache[k]
+    if changed:
+        try:
+            with open(cache_path, 'w', encoding='utf8') as f: json.dump(cache, f)
+        except OSError: pass
+    return out
+
 def load_cache(path):
     if not os.path.isfile(path):
         return {}
