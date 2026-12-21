@@ -830,7 +830,8 @@ def list_backups():
     for n in os.listdir(BACKUPS):
         d = os.path.join(BACKUPS, n)
         if all(os.path.isfile(os.path.join(d, f)) for f in ('DATA', 'INDEX', 'NAME')):
-            try: slot = open(os.path.join(d, 'NAME'), 'rb').read().decode()
+            # read like nhlsave.Roster does (#131): a NAME with a newline or NUL padding still names its slot
+            try: slot = nhlsave.slot_name_of(open(os.path.join(d, 'NAME'), 'rb').read(), '')
             except Exception: slot = ''
             size = 0
             for f in ('DATA', 'INDEX', 'NAME'):

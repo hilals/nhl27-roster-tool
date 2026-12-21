@@ -311,3 +311,16 @@ def test_save_into_the_main_slot_needs_explicit_confirm(api, monkeypatch):
     assert st == 200 and saved == ["RosterCustom0"]
     st, body = call("POST", "/api/save", {"target": "RosterCustom5"})
     assert st == 200 and saved[-1] == "RosterCustom5"
+
+
+def test_list_backups_reads_a_padded_name_file(model_state, bk_tree):
+    """A backup of a slot whose NAME file has padding (a trailing newline or NUL bytes, as another platform writes it)
+    lost its slot: the raw text does not start with RosterCustom, so the list showed no source slot and the keep-N
+    retention did not count it. NAME is read the way nhlsave.Roster reads it (#131)."""
+    seed = bk_tree["seed"]
+    seed("before_gui_RosterCustom5_20260103_100000", "RosterCustom5", 300, 100)
+    d = bk_tree["bks"] / "before_gui_RosterCustom5_20260103_100000"
+    (d / "NAME").write_bytes(b"\0RosterCustom5\r\n\0\0")
+    model.SAVES = str(bk_tree["saves"]); model.BACKUPS = str(bk_tree["bks"])
+    (b,) = model.list_backups()
+    assert b["slot"] == "RosterCustom5" and b["from"] == "Custom Roster 6"
