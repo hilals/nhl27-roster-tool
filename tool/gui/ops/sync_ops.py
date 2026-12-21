@@ -91,6 +91,13 @@ def _inherited_spots_note(teams):
     return ('Line spots: %s took over the line spot of whoever left, so a new player may sit on a lower line than he deserves. '
             'Run Sync with Daily Faceoff (Tools tab) to set those teams\' lines.' % ', '.join(teams))
 
+def _mark_stuck(m, rows):
+    """Rows of kind 'move' that the last Apply could not place (m._stuck, see apply_moves) become kind 'stuck' with the reason."""
+    stuck = getattr(m, '_stuck', {})
+    for row in rows:
+        s = stuck.get(row.get('id')) if row['kind'] == 'move' else None
+        if s and s['to'] == row['team']: row.update(kind='stuck', status='cannot place', why=s['why'])
+
 def _is_parked(d, x, T):
     """x is a real player of NHL team T who sits on its AHL affiliate (owned by T)."""
     return d.player_get(x, 'dXSB') > 32 and d.player_get(x, 'dbBW') == T
@@ -132,6 +139,9 @@ def realcheck(m, refresh=True):
             parked = cur_t > 32 and d.player_get(i, 'dbBW') == T1      # on the affiliate of his real team: the game's NHL team has no free roster row for him
             out.append({'team': tri, 'id': i, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': cur, 'status': 'parked' if parked else 'wrong team',
                         'kind': 'parked' if parked else 'move', 'injured': i in m._injured})
+    # a move the last Apply could not place (the club has no roster row for him, or its farm club has no free row to take the
+    # leftover) will fail again until the roster changes: show it apart, so "needs a move" can reach 0. It stays tickable to retry.
+    _mark_stuck(m, out)
     # pass 2: a real player parked on the farm team can be called up when his NHL team has a leftover on a roster row (a
     # player on no real NHL list) of the same position group to swap with. Without one he stays parked: nobody real goes down.
     claimed = set()
@@ -245,12 +255,13 @@ def apply_moves(m, ids):
     on that team who does not belong there (preferably the one whose real team is the mover's current team, so both end up right). Nothing is saved."""
     if getattr(m, '_real', None) is None: realcheck(m, refresh=False)
     real = m._real; d = m.d; sel = [int(x) for x in ids]; log = []; failed = []; done = 0
+    stuck = m.__dict__.setdefault('_stuck', {})                  # {player id: {'to': tri, 'why': text}}: moves that could not be placed
     team0 = [d.player_get(p, 'dXSB') for p in range(d.P.n)]      # who changed team, for the numbers afterwards
     real_num = getattr(m, '_real_num', {}) or {}; renum = 0
     for x in sel:
         lab = _label(m, x); tri = real.get(x)
         if not tri: failed.append(lab + ': not matched to a real NHL team'); continue
-        T = sync.TRI_TEAM0[tri] + 1; C = d.player_get(x, 'dXSB')
+        T = sync.TRI_TEAM0[tri] + 1; C = d.player_get(x, 'dXSB'); stuck.pop(x, None)
         if C == T:
             if x in real_num and d.player_get(x, 'sVRt') != real_num[x]: renum += 1     # number only: set below
             else: log.append('%s: already on %s by now, nothing to do.' % (lab, tri))
@@ -262,14 +273,14 @@ def apply_moves(m, ids):
             failed.append('%s: stays on the farm team: nobody on the NHL roster of %s is missing from the real list to swap with' % (lab, tri)); continue
         if not cands:
             try: note = _bump_in(m, x, tri, g, real)
-            except Exception as e: failed.append('%s → %s: %s' % (lab, tri, e)); continue
+            except Exception as e: failed.append('%s → %s: %s' % (lab, tri, e)); stuck[x] = {'to': tri, 'why': str(e)}; continue
             done += 1; log.append(note); continue
         y = min(cands)[2]; ty = d.player_get(y, 'dXSB'); swap = _has_row(m, x)
         try:
             trade(m, x, y) if swap else replace(m, y, x)
             A = _ahl(m); _set_owner(m, A, [x, y])          # x is now owned by his NHL team; y by whatever team he landed on
         except ValueError as e:
-            failed.append('%s: %s' % (lab, e)); continue
+            failed.append('%s: %s' % (lab, e)); stuck[x] = {'to': tri, 'why': str(e)}; continue
         done += 1
         log.append('%s: %s, swapped with %s: %s.%s' % (lab, _went(m, A, x, C), _label(m, y), _went(m, A, y, ty),
                                                         " Each took the other's line spot." if swap else ''))
