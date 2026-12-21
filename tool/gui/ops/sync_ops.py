@@ -1,7 +1,7 @@
 """Real-NHL-roster check, create-missing, DFO sync and the saved API snapshot (issue #3: moved from ops.py)."""
 import os, time, shutil
 import sync, eaattr, nhlapi
-from .common import TOOL, G_, _label, _has_row, _mark, _lowest_rating
+from .common import TOOL, G_, _label, _has_row, _mark, _lowest_rating, _same_kind
 from .lines import lines_state, set_lines
 from .transfers import trade, replace, _bump_in, _set_owner, _went, move_to
 from . import numbers, myratings
@@ -69,15 +69,27 @@ def real_rosters(refresh=True):
 def _swap_cands(m, x, T, tri, cur_tri, real, g, near, taken=()):
     """Players on NHL team T (`tri`) that x (group g, overall `near`) may swap places with: same position group, on an NHL
     roster row, and not on this team's real list. rank 0 = his real team is x's current team (both end up right), rank 1 =
-    on no real NHL list at all (a leftover). A player who belongs to another NHL team is never pushed out. -> [(rank, overall gap, id)]"""
-    d = m.d; out = []
+    on no real NHL list at all (a leftover). A player who belongs to another NHL team is never pushed out. Within a rank the
+    same kind of player comes first (centre for centre, winger for winger): the mover takes over his partner's line spot, so
+    a centre swapped with a winger would end up on a wing slot. -> [(rank, (other kind, overall gap), id)]"""
+    d = m.d; out = []; xpos = m.summary(x)['pos']
     for p in range(d.P.n):
         if p == x or p in taken or not m.names[p][1] or d.player_get(p, 'dXSB') != T or real.get(p) == tri: continue
         if G_(m.summary(p)['pos']) != g or not _has_row(m, p): continue
         r = real.get(p); rank = 0 if (r and r == cur_tri) else (1 if r is None else 2)
         if rank == 2: continue
-        out.append((rank, abs(m.summary(p).get('ovr', 0) - near), p))
+        ps = m.summary(p)
+        out.append((rank, (not _same_kind(xpos, ps['pos']), abs(ps.get('ovr', 0) - near)), p))
     return out
+
+
+def _inherited_spots_note(teams):
+    """One move-log line naming the NHL teams (tri codes) whose players took over another player's line spot in a move,
+    so the user knows to sync lines from Daily Faceoff. '' when no NHL team was touched."""
+    teams = sorted(set(t for t in teams if t))
+    if not teams: return ''
+    return ('Line spots: %s took over the line spot of whoever left, so a new player may sit on a lower line than he deserves. '
+            'Run Sync with Daily Faceoff (Tools tab) to set those teams\' lines.' % ', '.join(teams))
 
 def _is_parked(d, x, T):
     """x is a real player of NHL team T who sits on its AHL affiliate (owned by T)."""
@@ -267,6 +279,8 @@ def apply_moves(m, ids):
     moved = [p for p in range(d.P.n) if p >= len(team0) or d.player_get(p, 'dXSB') != team0[p]]
     nlog = _settle_real(m, [d.player_get(p, 'dXSB') for p in moved + sel], sel, newcomers=set(moved))
     if nlog: log.append('Numbers: ' + '; '.join(nlog) + '.')
+    note = _inherited_spots_note(sync.TEAM_NAME.get(d.player_get(p, 'dXSB') - 1) for p in moved if 1 <= d.player_get(p, 'dXSB') <= 32)
+    if note: log.append(note)
     return {'moved': done, 'renumbered': renum, 'lines': log, 'failed': failed}
 
 
