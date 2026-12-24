@@ -384,8 +384,9 @@ def claim_empty_row(tm, incoming, row):
     return row
 
 def move_row(tm, x, T0, heir=None):
-    """Player x takes his roster row along from `tm` to team T0, so T0 gains a spot and `tm` loses one. This is what the
-    game writes for an in-game move (compared before / after, 2026-12-23: Laval 25 -> 24 rows, Montreal 28 -> 29): the row
+    """Player x takes his roster row along from `tm` to team T0, so T0 gains a spot and `tm` loses one, the way the game
+    writes a move. Checked in the game 2026-12-23 on a test slot: four moves written this way (farm -> NHL, NHL -> NHL,
+    NHL -> farm, farm -> farm) showed the right rosters and lines. The row
     gets the next free slot number of the new team, the old team's higher slots close up, and the player arrives as a
     scratch with no line spots, no letter and row class 0. `heir`, a scratch on `tm`, takes over the spots x leaves; the
     game re-deals that team's lines instead. The caller checks that the move is allowed (ops.transfers.plan_call_up)."""
