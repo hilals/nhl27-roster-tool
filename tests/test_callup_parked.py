@@ -4,6 +4,7 @@ NHL27_TEST_SAVE (a test slot) and works on a copy in memory only."""
 import types
 
 import ops.sync_ops as so
+from test_move_to import no_spare_spots  # noqa: F401  (fixture)
 from sources.dailyfaceoff import Planner
 
 MTL = so.sync.TRI_TEAM0['MTL'] + 1      # dXSB of the NHL team
@@ -70,7 +71,8 @@ def _rows(real_save, monkeypatch):
     return m, so.realcheck(m, False)
 
 
-def test_real_save_callup_rows_swap_with_a_leftover_and_the_rest_stay(real_save, monkeypatch):
+def test_real_save_callup_rows_swap_with_a_leftover_and_the_rest_stay(real_save, monkeypatch, no_spare_spots):
+    # the fallback for a full roster: with a spot to take along nobody would go down (tests/test_move_by_default.py)
     m, r = _rows(real_save, monkeypatch)
     d = m.d
     ups = [x for x in r['not_on_team'] if x['kind'] == 'callup']

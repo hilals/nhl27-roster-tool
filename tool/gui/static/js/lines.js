@@ -13,7 +13,7 @@ async function doMoveTo(){const p=CUR;   // issue #13: move to any team of any p
   if(!leagues.length)return say('No leagues known, so there is nowhere to move him.','err');
   const lg0=p.league&&p.league!=='unknown'&&leagues.some(l=>l.key===p.league)?p.league:'nhl';
   modal(`<h3 style="margin-top:0">Move ${esc(p.first)} ${esc(p.last)} to…</h3>
-  <div class="sub">Pick a league and a team (or the free agents). The owner club stays consistent with the target's affiliate system, and the displaced player takes ${esc(p.first)}'s old row — or a spare free agent does, if that player had one. The move is one Undo away.</div>
+  <div class="sub">Pick a league and a team (or the free agents). Between NHL and farm clubs the player takes his roster spot with him and nobody else changes team; a player only makes way when a roster limit forbids that. The line under the lists says what will happen. The move is one Undo away.</div>
   <div class="grid2"><label class="f">League<select id="mvLg">${leagues.map(l=>`<option value="${esc(l.key)}"${l.key===lg0?' selected':''}>${esc(l.name)}</option>`).join('')}</select></label>
   <label class="f">Team<select id="mvTm" disabled></select></label></div>
   <div class="bar"><span class="sub" id="mvPrev"></span></div>

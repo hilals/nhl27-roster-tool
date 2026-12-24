@@ -2,6 +2,7 @@
 import sync, lineup, model
 from .common import G_, _label
 from .portraits import portrait_remove
+from .transfers import plan_carry, carry, _first_empty_row
 
 BULK_OPS = ('attr_set', 'attr_add', 'xf_set', 'hand', 'move_team', 'portrait_reset')
 BULK_ATTRS = set(model.SKATER_ATTRS) | set(model.GOALIE_ATTRS)
@@ -20,11 +21,13 @@ def _tname(d, t):
 
 def _bulk_move(m, ids, t):
     """Move each player to NHL team number t (1-32). A player who already has a row on t
-    just gets his player record pointed there; a player with a row on his own team swaps
-    rows with the best same-position candidate on t (exact position first, then nearest
-    overall - the candidate rule of apply_moves); a free agent takes a candidate's row
-    (lineup.remap_in), who is released. A player whose rows and player record disagree is
-    skipped with a hint to run "Fix roster problems" first."""
+    just gets his player record pointed there. A player with a row on his own NHL or farm team
+    takes that roster spot with him (transfers.carry), so nobody else changes team; only when a
+    roster limit forbids it does he swap rows with the best same-position candidate on t (exact
+    position first, then nearest overall - the candidate rule of apply_moves). A free agent takes
+    an empty row on t, or failing that a candidate's row (lineup.remap_in), who is released. A
+    player whose rows and player record disagree is skipped with a hint to run "Fix roster
+    problems" first."""
     d = m.d; tm = lineup.Team(m, t - 1)
     summ = [m.summary(p) for p in range(d.P.n)]
     cands = {}                                     # position group -> [(pos, ovr, player)]
@@ -37,6 +40,15 @@ def _bulk_move(m, ids, t):
         cur = d.player_get(i, 'dXSB')
         if cur == t: moved.append(lab + ': already on ' + sync.TEAM_NAME[t - 1]); continue
         if s['pos'] == '?': failed.append(lab + ': unknown position; fix his player type first'); continue
+        if plan_carry(m, i, t)['ok']:
+            try: carry(m, i, t)
+            except (ValueError, AssertionError) as e: failed.append('%s: %s' % (lab, e)); continue
+            moved.append('%s -> %s. His roster spot moved with him.' % (lab, sync.TEAM_NAME[t - 1])); continue
+        if not _rows_any(m, i):
+            row = _first_empty_row(m, t, G_(s['pos']))
+            if row is not None:
+                lineup.claim_empty_row(lineup.Team(m, t - 1), i, row); d.player_put(i, 'dbBW', t); d._maps = None
+                moved.append('%s -> %s. He took an empty roster row.' % (lab, sync.TEAM_NAME[t - 1])); continue
         pool = cands.get(G_(s['pos']), [])
         ranked = sorted((0 if cp == s['pos'] else 1, abs(co - s.get('ovr', 0)), p) for cp, co, p in pool)
         if not ranked:
@@ -60,6 +72,8 @@ def _bulk_move(m, ids, t):
         except Exception as e:
             failed.append('%s: %s' % (lab, e)); continue
         d._maps = None
+        if how != 'his roster row was already there; only the player record was out of line':
+            pool[:] = [c for c in pool if c[2] != ranked[0][2]]      # he has left the team: not there for the next mover
         moved.append('%s -> %s. %s' % (lab, sync.TEAM_NAME[t - 1], how))
     return moved, failed
 

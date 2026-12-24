@@ -107,6 +107,12 @@ class MoveModel:
         pass
 
 
+@pytest.fixture
+def no_spare_spots(monkeypatch):
+    """No club may give up a roster spot, so a move cannot take one along: the engine's swap fallback is what runs."""
+    monkeypatch.setattr(ops.transfers, 'SPOTS_MIN', 99)
+
+
 def fresh(teams=(0, 1, 36), journal_=True, owner37=1):
     """A synthetic DB with one player/roster block per team0 index in
     `teams` (players 0-21 / 22-43 / 44-65 on team numbers 1 / 2 / 37),
@@ -221,7 +227,7 @@ def assert_move_consistent(d, before):
 
 # ---- a cross-league swap: NHL club -> AHL farm club
 
-def test_cross_league_swap_trades_rows_and_keeps_owner_clubs_consistent():
+def test_cross_league_swap_trades_rows_and_keeps_owner_clubs_consistent(no_spare_spots):
     m = fresh()
     d = m.d
     before = binding_of(d)
@@ -242,7 +248,7 @@ def test_cross_league_swap_trades_rows_and_keeps_owner_clubs_consistent():
     assert_move_consistent(d, before)
 
 
-def test_swap_displaces_the_undressed_player_before_a_closer_overall():
+def test_swap_displaces_the_undressed_player_before_a_closer_overall(no_spare_spots):
     # 55 is dressed with overall 96 = 5's overall; 64 is undressed with 76.
     # The victim rule must pick 64: undressed before dressed, then closest
     # overall - never drag a dressed player out of a lineup for a scratch.
@@ -346,7 +352,7 @@ def test_record_and_rows_disagreement_blocks_the_move():
 
 # ---- fix-transfers-multi-team-rows: club moves with international rows
 
-def test_club_player_with_an_international_row_moves_to_another_club():
+def test_club_player_with_an_international_row_moves_to_another_club(no_spare_spots):
     # 5 (team 1) also holds row 66 on All-Star team 33 (the fixture's stand-in
     # for a national row): the international row must not make the move read as
     # a two-team roster problem, and it must survive the move untouched.
@@ -481,7 +487,7 @@ def srv():
             t.join(5)
 
 
-def test_move_routes_preview_apply_and_undo(srv):
+def test_move_routes_preview_apply_and_undo(srv, no_spare_spots):
     servermod.STATE['m'] = None
     m = fresh()
     servermod.STATE['m'] = m

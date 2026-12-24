@@ -48,7 +48,7 @@ def test_the_spot_moves_along_and_both_teams_stay_numbered_without_gaps():
     assert tm.g(r, 'toWX') == n and not tm.g(r, tm.on) and not tm.flags(r)     # last slot, a scratch without line spots
     after = binding_of(m.d)
     assert {k: v for k, v in after.items()} == before                          # every row keeps its player
-    assert 'new roster spot' in msg and 'Nobody was sent down' in msg
+    assert 'new roster spot' in msg and 'Nobody else changed team' in msg
 
 
 def test_a_dressed_player_leaves_his_farm_line_spots_to_a_scratch():
@@ -64,7 +64,7 @@ def test_a_dressed_player_leaves_his_farm_line_spots_to_a_scratch():
 
 def test_refused_with_a_reason_and_nothing_written(monkeypatch):
     m = setup(); x = same_group(m, dressed=True); snap = bytes(m.d.db)
-    for name, value, words in (('NHL_SPOTS_MAX', 22, 'already has 22 roster spots'), ('FARM_SPOTS_MIN', 22, 'only 22 roster spots')):
+    for name, value, words in (('NHL_SPOTS_MAX', 22, 'already has 22 roster spots'), ('SPOTS_MIN', 22, 'only 22 roster spots')):
         with monkeypatch.context() as mp:
             mp.setattr(tr, name, value)
             with pytest.raises(ValueError, match=words): tr.call_up(m, x, NHL)
@@ -101,13 +101,27 @@ def test_apply_moves_adds_a_spot_only_when_asked(monkeypatch):
     assert not any('Line spots:' in s for s in a['lines'])                     # he took nobody's line spot
 
 
-def test_a_swap_with_a_leftover_still_comes_first(monkeypatch):
+def _leftover_world(monkeypatch):
+    """x on the farm team, and a leftover of his position on the NHL team that the old swap would have sent down."""
     m = setup(); x = same_group(m, dressed=False); tri = so.sync.TEAM_NAME[0]; g = lineup.group(m.summary(x)['pos'])
     left = next(p for p in range(22) if lineup.group(m.summary(p)['pos']) == g)
-    m._real = {i: tri for i in range(22) if i != left}; m._real[x] = tri; n = len(slots(m, 0))
+    m._real = {i: tri for i in range(22) if i != left}; m._real[x] = tri
     monkeypatch.setattr(so, 'trade', lambda mm, a, b: lineup.swap_rows(lineup.Team(mm, FARM - 1), a, b))   # the stand-in model has no team names
     for name in ('_ahl', '_set_owner', '_went'): monkeypatch.setattr(so, name, lambda *a, **k: '')
-    a = so.apply_moves(m, [x], [x])
+    return m, x, left
+
+
+def test_a_new_spot_comes_before_swapping_a_leftover_down(monkeypatch):
+    m, x, left = _leftover_world(monkeypatch); n = len(slots(m, 0))
+    a = so.apply_moves(m, [x])
+    assert a['moved'] == 1 and m.d.player_get(x, 'dXSB') == NHL and m.d.player_get(left, 'dXSB') == NHL
+    assert len(slots(m, 0)) == n + 1
+
+
+def test_the_leftover_is_swapped_down_when_the_team_is_full(monkeypatch):
+    m, x, left = _leftover_world(monkeypatch); n = len(slots(m, 0))
+    monkeypatch.setattr(tr, 'NHL_SPOTS_MAX', n)
+    a = so.apply_moves(m, [x])
     assert a['moved'] == 1 and m.d.player_get(left, 'dXSB') == FARM and len(slots(m, 0)) == n
 
 

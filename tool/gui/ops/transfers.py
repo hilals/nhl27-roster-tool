@@ -135,54 +135,82 @@ def _bump_text(m, A, x, y, why, z, up, before, kind):
 
 
 NHL_SPOTS_MAX = 29     # the most roster rows seen on an NHL team, also after an in-game move. The game's own limit is unknown.
-FARM_SPOTS_MIN = 20    # 18 skaters + 2 goalies have to be left to dress
+AHL_SPOTS_MAX = 31     # the most roster rows on an AHL club in the original roster. The game's own limit is unknown.
+SPOTS_MIN = 20         # 18 skaters + 2 goalies have to be left to dress
 
-def plan_call_up(m, x, T, rows=None):
-    """Can x go from his AHL farm team to NHL team number T on a new roster spot, with nobody sent down? The spot comes
-    along from the farm team (lineup.move_row). `rows` = {team0: number of roster rows}, for a caller that plans many.
-    -> {ok, why, heir, farm, nhl}: heir = the scratch who takes his farm line spots, farm / nhl = spots before the move."""
-    d = m.d; C = d.player_get(x, 'dXSB'); p = {'ok': False, 'why': '', 'heir': None, 'farm': 0, 'nhl': 0}
-    if not 37 <= C <= 68:
-        p['why'] = 'he is not on an AHL farm team'; return p
+
+def _is_nhl(t): return 1 <= t <= 32
+def _is_ahl(t): return 37 <= t <= 68
+
+
+def plan_carry(m, x, T, rows=None):
+    """Can x go to team number T and take his roster spot with him (lineup.move_row), so that nobody else changes team?
+    NHL and AHL clubs only: those are the moves checked in the game. `rows` = {team0: number of roster rows}, for a caller
+    that plans many. -> {ok, why, heir, src, dst}: heir = the scratch who takes his line spots on the old team, src / dst =
+    roster spots of the old and the new team before the move."""
+    d = m.d; C = d.player_get(x, 'dXSB'); p = {'ok': False, 'why': '', 'heir': None, 'src': 0, 'dst': 0}
+    if not (_is_nhl(C) or _is_ahl(C)) or not (_is_nhl(T) or _is_ahl(T)) or C == T:
+        p['why'] = 'only a move between two NHL or AHL clubs can take the roster spot along'; return p
     tm = lineup.Team(m, C - 1); r = tm.row_of(x)
     if r is None:
-        p['why'] = 'he has no roster row on his farm team'; return p
-    p['farm'], p['nhl'] = (rows.get(C - 1, 0), rows.get(T - 1, 0)) if rows is not None else (len(tm.rows()), len(tm.rows(T - 1)))
-    if p['nhl'] >= NHL_SPOTS_MAX:
-        p['why'] = 'the NHL team already has %d roster spots, the most this tool gives a team' % p['nhl']; return p
-    if p['farm'] <= FARM_SPOTS_MIN:
-        p['why'] = 'his farm team has only %d roster spots and needs them all' % p['farm']; return p
+        p['why'] = 'he has no roster row on his team'; return p
+    if any(b != C - 1 and not _intl_block(b) for b in _row_blocks(m, x)):
+        p['why'] = 'he also holds a roster row on another team: fix the roster problems first'; return p
+    there = tm.rows(T - 1)
+    p['src'], p['dst'] = (rows.get(C - 1, 0), rows.get(T - 1, 0)) if rows is not None else (len(tm.rows()), len(there))
+    if p['dst'] >= (NHL_SPOTS_MAX if _is_nhl(T) else AHL_SPOTS_MAX):
+        p['why'] = 'the %s team already has %d roster spots, the most this tool gives a team' % ('NHL' if _is_nhl(T) else 'farm', p['dst']); return p
+    if p['src'] <= SPOTS_MIN:
+        p['why'] = '%s has only %d roster spots and needs them all' % ('his farm team' if _is_ahl(C) else 'his team', p['src']); return p
+    if len(there) >= 40 or (T - 1) * 40 + len(there) in {tm.g(q, 'toWX') for q in there}:
+        p['why'] = 'the roster spots of the new team are not numbered in order'; return p
     if tm.g(r, tm.on):
         s = m.summary(x); g = G_(s['pos'])
         heirs = [q for q, qr in _candidates_on(m, C, g, x) if not tm.g(qr, tm.on)]
         if not heirs:
-            p['why'] = 'his farm team has no spare %s to take over his line spot' % _GROUP_NOUN[g]; return p
+            p['why'] = '%s has no spare %s to take over his line spot' % ('his farm team' if _is_ahl(C) else 'his team', _GROUP_NOUN[g]); return p
         p['heir'] = min(heirs, key=lambda q: (not _same_kind(s['pos'], m.summary(q)['pos']), -(m.summary(q).get('ovr') or 0), q))
     p['ok'] = True
     return p
 
-def call_up(m, x, T):
-    """Do what plan_call_up describes. Raises ValueError with the reason when it is not possible; any failure leaves the
+
+def carry(m, x, T, kind='Move'):
+    """Do what plan_carry describes. Raises ValueError with the reason when it is not possible; any failure leaves the
     roster as it was. -> a move-log line."""
-    d = m.d; p = plan_call_up(m, x, T)
+    d = m.d; p = plan_carry(m, x, T)
     if not p['ok']: raise ValueError(p['why'])
     C = d.player_get(x, 'dXSB'); heir = p['heir']; before = _occupied_rows(d)
+    old = _target_name(m, C); new = _target_name(m, T)
     j = getattr(d, 'journal', None); mk = j.mark() if j is not None else None; snap = bytes(d.db) if mk is None else None
     try:
         lineup.move_row(lineup.Team(m, C - 1), x, T - 1, heir)
-        d.player_put(x, 'dbBW', T)
+        d.player_put(x, 'dbBW', _owner_of(m, T))
         _check_move(m, [x] + ([heir] if heir is not None else []), T, C, before)
     except Exception:
         if mk is not None: j.rollback_to(mk)
         else: d.db[:] = snap
         d._maps = None
         raise
-    nhl = _target_name(m, T); farm = _target_name(m, C)
-    _mark(m, [x] + ([heir] if heir is not None else []), 'Call-up', '%s: %s -> %s on a new roster spot' % (_label(m, x), farm, nhl))
+    _mark(m, [x] + ([heir] if heir is not None else []), kind, '%s: %s -> %s on a new roster spot' % (_label(m, x), old, new))
     m.sidx_structural()
-    return '%s: %s → %s on a new roster spot (%s now has %d, %s has %d). Nobody was sent down. He is a scratch until you put him in the lines.%s' % (
-        _label(m, x), farm, nhl, nhl, p['nhl'] + 1, farm, p['farm'] - 1,
-        ' %s took over his line spots on %s.' % (_label(m, heir), farm) if heir is not None else '')
+    return '%s: %s → %s on a new roster spot (%s now has %d, %s has %d). Nobody else changed team. He is a scratch until you put him in the lines.%s' % (
+        _label(m, x), old, new, new, p['dst'] + 1, old, p['src'] - 1,
+        ' %s took over his line spots on %s.' % (_label(m, heir), old) if heir is not None else '')
+
+
+def plan_call_up(m, x, T, rows=None):
+    """plan_carry for a player on an AHL farm team going up to NHL team number T. -> {ok, why, heir, farm, nhl}."""
+    if not _is_ahl(m.d.player_get(x, 'dXSB')):
+        return {'ok': False, 'why': 'he is not on an AHL farm team', 'heir': None, 'farm': 0, 'nhl': 0}
+    p = plan_carry(m, x, T, rows)
+    return {'ok': p['ok'], 'why': p['why'], 'heir': p['heir'], 'farm': p['src'], 'nhl': p['dst']}
+
+
+def call_up(m, x, T):
+    """carry() for a farm-team player going up to NHL team number T."""
+    p = plan_call_up(m, x, T)
+    if not p['ok']: raise ValueError(p['why'])
+    return carry(m, x, T, kind='Call-up')
 
 
 # ---------------------------------------------------------------------------
@@ -457,15 +485,20 @@ def _plan_move(m, pid, target, plan, keep=()):
         return
     candidates = _candidates_on(m, target, g, i, keep)
     if not has_row:                                 # free agent / on a team without a row
-        if candidates:
+        # an empty roster row first: releasing somebody is only for a team that has none
+        if _first_empty_row(m, target, g) is not None:
+            _ok(plan, 'claim', '%s joins %s on an empty roster row.' % (_label(m, i), plan['target_name']))
+        elif candidates:
             v = candidates[0][0]
             _ok(plan, 'remap', '%s joins %s, taking the roster row of %s (who is released).' % (_label(m, i), plan['target_name'], _label(m, v)), victim=v)
         else:
-            row = _first_empty_row(m, target, g)
-            if row is not None:
-                _ok(plan, 'claim', '%s joins %s on an empty roster row.' % (_label(m, i), plan['target_name']))
-            else:
-                plan['message'] = 'no room on %s: no %s with a roster row there and no empty roster row' % (plan['target_name'], _GROUP_NOUN[g])
+            plan['message'] = 'no room on %s: no %s with a roster row there and no empty roster row' % (plan['target_name'], _GROUP_NOUN[g])
+        return
+    # first choice: he takes his roster spot with him and nobody else moves. The swap below is for when a limit forbids that.
+    c = plan_carry(m, i, target)
+    if c['ok']:
+        _ok(plan, 'carry', '%s moves to %s and takes his roster spot with him; nobody else changes team. He arrives as a scratch.' % (
+            _label(m, i), plan['target_name']))
         return
     # the mover has a row on his team t. swap_rows only exchanges the two
     # rows' occupants (the XSWT keys) - each row keeps its team and its line
@@ -474,10 +507,11 @@ def _plan_move(m, pid, target, plan, keep=()):
     # undressed before dressed, then overall closest, then lowest id.
     if candidates:
         v = candidates[0][0]
-        _ok(plan, 'swap',
-            '%s moves to %s, taking the roster row of %s, who takes %s\'s old row on %s.' % (
-                _label(m, i), plan['target_name'], _label(m, v), _label(m, i), _target_name(m, t)),
-            victim=v)
+        msg = '%s moves to %s, taking the roster row of %s, who takes %s\'s old row on %s.' % (
+            _label(m, i), plan['target_name'], _label(m, v), _label(m, i), _target_name(m, t))
+        if (_is_nhl(t) or _is_ahl(t)) and (_is_nhl(target) or _is_ahl(target)):      # say why his spot cannot come along
+            msg += ' They swap because %s.' % c['why']
+        _ok(plan, 'swap', msg, victim=v)
         return
     row = _first_empty_row(m, target, g)
     if row is not None:
@@ -516,6 +550,8 @@ def move_to(m, pid, target, keep=()):
         _mark(m, [i], 'Move', '%s -> the free agents' % _label(m, i))
         m.sidx_structural()   # issue #34: i left his team
         return plan['message']
+    if plan['action'] == 'carry':
+        return carry(m, i, target)
     before = _occupied_rows(d)
     if plan['action'] == 'swap':
         v = plan['victim']

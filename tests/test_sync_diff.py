@@ -28,7 +28,7 @@ from ahl_match import AhlMatcher
 from sources import ahl_sync
 from sources import base
 from sources import links as links_mod
-from test_move_to import fresh, req, srv
+from test_move_to import fresh, req, srv, no_spare_spots
 from test_ahl_sync import _players, _teams, _sp
 from test_sources import _dfo_source_or_skip
 
@@ -168,7 +168,7 @@ def test_sync_sources_route_lists_the_registry(srv):
     assert by_key['dailyfaceoff']['needs_network'] is True and by_key['dailyfaceoff']['capabilities']['lines'] is True
 
 
-def test_sync_preview_apply_subset_one_entry_and_undo(srv, linkfile, monkeypatch):
+def test_sync_preview_apply_subset_one_entry_and_undo(srv, linkfile, monkeypatch, no_spare_spots):
     """The full round trip of the Sync page on a registered source: the
     preview is byte-pinning (nothing written, no journal entry) with stable
     ids and per-source actionable flags; applying a subset writes exactly

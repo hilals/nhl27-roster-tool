@@ -23,7 +23,7 @@ import ops
 import server as servermod
 from sources import ahl_sync
 from sources import base
-from test_move_to import binding_of, fresh, fresh_multi, give_intl_row, req, srv
+from test_move_to import binding_of, fresh, fresh_multi, give_intl_row, no_spare_spots, req, srv
 
 
 def _sp(name, pos, dob='1996-01-01'):
@@ -216,7 +216,7 @@ def test_creates_that_do_not_fit_are_notes_not_changes():
     assert all(u['detail'].startswith('does not fit') for u in p['unmatched'])
 
 
-def test_the_lowest_rated_move_in_is_the_one_that_does_not_fit():
+def test_the_lowest_rated_move_in_is_the_one_that_does_not_fit(no_spare_spots):
     m = fresh(owner37=0)
     inc = [_players(m, 22, 23)[0], _players(m, 23, 24)[0]]            # two Club002 forwards the file lists on Club037
     ovr = {i: m.summary(i)['ovr'] for i in (22, 23)}
@@ -227,7 +227,7 @@ def test_the_lowest_rated_move_in_is_the_one_that_does_not_fit():
     assert p['moves'][0]['id'] == stays and _notes_with(p, 'does not fit')[0]['player'] == m.names[goes][0] + ' ' + m.names[goes][1]
 
 
-def test_a_create_never_pushes_out_a_real_player_who_is_moving_in():
+def test_a_create_never_pushes_out_a_real_player_who_is_moving_in(no_spare_spots):
     m = fresh(owner37=0)
     t37 = [x for x in _players(m, 44, 66) if x.name != 'Test45 Skater45'] + _players(m, 22, 23) + [_sp('Zoe Newforward', 'RW', '2005-01-01')]
     p = ahl_sync.plan(m, _teams(m, None, _players(m, 23, 44), t37))
