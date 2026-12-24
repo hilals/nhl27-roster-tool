@@ -25,7 +25,7 @@ from sources import ahl_sync
 from sources import get_source
 from sources import links as links_mod
 from sources import manual_csv
-from test_move_to import fresh, req, srv
+from test_move_to import fresh, req, srv, no_spare_spots
 from test_ahl_sync import _players, _sp, _teams
 from test_sync_diff import _swapped_ahl
 
@@ -116,7 +116,7 @@ def test_changeset_carries_the_league_keys_and_the_other_table():
 
 # ---------------------------------------------------------------- routes
 
-def test_manual_league_preview_apply_one_entry_and_undo(srv, linkfile, monkeypatch):
+def test_manual_league_preview_apply_one_entry_and_undo(srv, linkfile, monkeypatch, no_spare_spots):
     """The Sync page round trip on a manual league (the same swap scenario
     test_sync_diff uses for the AHL file): the preview is byte-pinning with
     stable ids and the manual source's actionable kinds; applying a subset

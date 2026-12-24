@@ -383,6 +383,30 @@ def claim_empty_row(tm, incoming, row):
     tm.p(row, 'sVRt', d.player_get(incoming, 'sVRt')); d._maps = None
     return row
 
+def move_row(tm, x, T0, heir=None):
+    """Player x takes his roster row along from `tm` to team T0, so T0 gains a spot and `tm` loses one, the way the game
+    writes a move. Checked in the game 2026-12-23 on a test slot: four moves written this way (farm -> NHL, NHL -> NHL,
+    NHL -> farm, farm -> farm) showed the right rosters and lines. The row
+    gets the next free slot number of the new team, the old team's higher slots close up, and the player arrives as a
+    scratch with no line spots, no letter and row class 0. `heir`, a scratch on `tm`, takes over the spots x leaves; the
+    game re-deals that team's lines instead. The caller checks that the move is allowed (ops.transfers.plan_call_up)."""
+    d = tm.d; r = tm.row_of(x); assert r is not None, tm.name(x)
+    here = [q for q in tm.rows() if q != r]; there = tm.rows(T0)
+    new = T0 * 40 + len(there); old = tm.g(r, 'toWX')
+    if len(there) >= 40 or new in {tm.g(q, 'toWX') for q in there}:
+        raise ValueError('the roster spots of the new team are not numbered in order')
+    if tm.g(r, tm.on):
+        h = tm.row_of(heir); assert h is not None and h != r and not tm.g(h, tm.on), heir
+        tm.set_flags(h, tm.flags(r)); tm.p(h, tm.on, 1)
+    tm.set_flags(r, []); tm.p(r, tm.on, 0)
+    for tag in ('QgFs', 'mCcl'):
+        if tag in d.ef: tm.p(r, tag, 0)     # the synthetic test layout has neither column
+    for q in here:
+        if tm.g(q, 'toWX') > old: tm.p(q, 'toWX', tm.g(q, 'toWX') - 1)
+    tm.p(r, 'dXSB', T0); tm.p(r, 'toWX', new)
+    d.player_put(x, 'dXSB', T0 + 1); d._maps = None
+    return r
+
 def consistency(m):
     """[(team0, row, problem)] for NHL blocks: each row must have exactly one occupant whose team is that team."""
     blocks, occ, norow, on, slots = m._roster_index(); out = []

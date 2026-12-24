@@ -1,9 +1,9 @@
 """Real-NHL-roster check, create-missing, DFO sync and the saved API snapshot (issue #3: moved from ops.py)."""
-import os, time, shutil
+import collections, os, time, shutil
 import sync, eaattr, nhlapi
 from .common import TOOL, G_, _label, _has_row, _mark, _lowest_rating, _same_kind
 from .lines import lines_state, set_lines
-from .transfers import trade, replace, _bump_in, _set_owner, _went, move_to
+from .transfers import trade, replace, _bump_in, _set_owner, _went, move_to, plan_call_up, call_up, plan_carry, carry, _first_empty_row
 from . import numbers, myratings
 
 _ctx = {}
@@ -102,6 +102,15 @@ def _is_parked(d, x, T):
     """x is a real player of NHL team T who sits on its AHL affiliate (owned by T)."""
     return d.player_get(x, 'dXSB') > 32 and d.player_get(x, 'dbBW') == T
 
+def _offer_spots(m, parked):
+    """Tell each parked row whether the player could be called up on a new roster spot (transfers.plan_call_up): `spot` =
+    True with the NHL team's spots before the move, or False with the reason. The user ticks who goes, never the check."""
+    if not parked: return
+    d = m.d; rows = collections.Counter(d.get(d.E, d.ef, r, 'dXSB') for r in range(d.E.n) if d.in_use(r))
+    for row in parked:
+        p = plan_call_up(m, row['id'], sync.TRI_TEAM0[row['team']] + 1, rows)
+        row.update(spot=p['ok'], spot_why=p['why'], spots=p['nhl'])
+
 def realcheck(m, refresh=True):
     """Real NHL rosters (downloaded fresh each time, saved snapshot as fallback) vs the open roster: who is not on his real NHL team.
     Also remembers who is out injured (Daily Faceoff, saved copy) so a move sends injured players down before healthy ones."""
@@ -150,7 +159,9 @@ def realcheck(m, refresh=True):
         c = _swap_cands(m, x, T, row['team'], None, m._real, G_(s['pos']), s.get('ovr') or 60, claimed)
         if not c: continue
         y = min(c)[2]; claimed.add(y); ys = m.summary(y)
-        row.update(kind='callup', status='call up', swap_id=y, swap_name=_label(m, y), swap_pos=ys['pos'], swap_ovr=ys.get('ovr'))
+        row.update(kind='callup', status='call up', swap_id=y, swap_name=_label(m, y), swap_pos=ys['pos'], swap_ovr=ys.get('ovr'),
+                   carry=plan_carry(m, x, T)['ok'])     # carry: he brings his roster spot, so the leftover stays where he is
+    _offer_spots(m, [r for r in out if r['kind'] == 'parked'])
     leftovers = sum(1 for p in range(d.P.n) if 1 <= d.player_get(p, 'dXSB') <= 32 and m.names[p][1] and p not in m._real and _has_row(m, p))
     m._release = set()
     rel_note = ''
@@ -250,11 +261,15 @@ def _settle_real(m, teams, want_ids, newcomers=()):
 
 
 
-def apply_moves(m, ids):
-    """Move the selected players (from the real-roster check) to their real NHL team. Each one swaps places with a player of the same position group
-    on that team who does not belong there (preferably the one whose real team is the mover's current team, so both end up right). Nothing is saved."""
+def apply_moves(m, ids, spot_ids=()):
+    """Move the selected players (from the real-roster check) to their real NHL team. Each one takes his roster spot with him
+    (transfers.carry), so nobody else changes team. Only when a roster limit forbids that does he swap places with a player of
+    the same position group on that team who does not belong there (preferably the one whose real team is the mover's current
+    team, so both end up right), or failing that the weakest one there goes down to the farm team (_bump_in). A farm-team
+    player with nobody to swap with (parked) is only moved when his id is in `spot_ids`. Nothing is saved."""
     if getattr(m, '_real', None) is None: realcheck(m, refresh=False)
     real = m._real; d = m.d; sel = [int(x) for x in ids]; log = []; failed = []; done = 0
+    spot_ids = {int(x) for x in spot_ids}; scratched = set()     # scratched: came up on a new spot, so took nobody's line spot
     stuck = m.__dict__.setdefault('_stuck', {})                  # {player id: {'to': tri, 'why': text}}: moves that could not be placed
     team0 = [d.player_get(p, 'dXSB') for p in range(d.P.n)]      # who changed team, for the numbers afterwards
     real_num = getattr(m, '_real_num', {}) or {}; renum = 0
@@ -268,9 +283,21 @@ def apply_moves(m, ids):
             continue
         g = G_(m.summary(x)['pos']); cur_tri = sync.TEAM_NAME.get(C - 1) if 1 <= C <= 32 else None; near = m.summary(x).get('ovr', 60)
         cands = _swap_cands(m, x, T, tri, cur_tri, real, g, near)
-        if not cands and _is_parked(d, x, T):
-            # a real player on the farm team is only called up in place of a leftover; with none he stays, nobody real goes down
+        parked = not cands and _is_parked(d, x, T)
+        if parked and x not in spot_ids:
+            # nothing is ticked for the user here: a parked player only comes up when he was chosen on purpose
             failed.append('%s: stays on the farm team: nobody on the NHL roster of %s is missing from the real list to swap with' % (lab, tri)); continue
+        c = plan_carry(m, x, T)
+        if c['ok']:
+            try: log.append(call_up(m, x, T) if 37 <= C <= 68 else carry(m, x, T))
+            except (ValueError, AssertionError) as e: failed.append('%s → %s: %s' % (lab, tri, e)); continue
+            done += 1; scratched.add(x); continue
+        if parked:
+            failed.append('%s: stays on the farm team: %s' % (lab, c['why'])); continue
+        if C == 0 and _first_empty_row(m, T, g) is not None:                  # a free agent: an empty spot before anyone makes way
+            try: log.append('%s: %s' % (lab, move_to(m, x, T)))
+            except (ValueError, AssertionError) as e: failed.append('%s → %s: %s' % (lab, tri, e)); continue
+            done += 1; scratched.add(x); continue
         if not cands:
             try: note = _bump_in(m, x, tri, g, real)
             except Exception as e: failed.append('%s → %s: %s' % (lab, tri, e)); stuck[x] = {'to': tri, 'why': str(e)}; continue
@@ -290,7 +317,7 @@ def apply_moves(m, ids):
     moved = [p for p in range(d.P.n) if p >= len(team0) or d.player_get(p, 'dXSB') != team0[p]]
     nlog = _settle_real(m, [d.player_get(p, 'dXSB') for p in moved + sel], sel, newcomers=set(moved))
     if nlog: log.append('Numbers: ' + '; '.join(nlog) + '.')
-    note = _inherited_spots_note(sync.TEAM_NAME.get(d.player_get(p, 'dXSB') - 1) for p in moved if 1 <= d.player_get(p, 'dXSB') <= 32)
+    note = _inherited_spots_note(sync.TEAM_NAME.get(d.player_get(p, 'dXSB') - 1) for p in moved if p not in scratched and 1 <= d.player_get(p, 'dXSB') <= 32)
     if note: log.append(note)
     return {'moved': done, 'renumbered': renum, 'lines': log, 'failed': failed}
 

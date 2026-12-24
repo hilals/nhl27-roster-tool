@@ -55,8 +55,8 @@ def _specs(teams=TEAMS):
     """
     n = PLAYERS_PER_TEAM * len(teams)
     onebit = list(lineup.ALL_TAGS)[:66] + [DRESSED_TAG] + list(lineup.ALL_TAGS)[66:]
-    eglu = [('dXSB', 0, 8), ('toWX', 8, 8), ('XSWT', 16, 24), ('sVRt', 40, 8)]
-    eglu += [(t, 48 + j, 1) for j, t in enumerate(onebit)]
+    eglu = [('dXSB', 0, 8), ('toWX', 8, 16), ('XSWT', 24, 24), ('sVRt', 48, 8)]   # toWX is 16 bits in the real save too
+    eglu += [(t, 56 + j, 1) for j, t in enumerate(onebit)]
     return [
         ('ubPc', 104, n, [('wBIz', 4, 24), ('dXSB', 28, 8), ('dbBW', 36, 8),
                           ('sVRt', 44, 8), ('TBmW', 52, 2), ('dXei', 54, 1),
@@ -75,7 +75,7 @@ def _specs(teams=TEAMS):
                           ('HdeP', NAME_OFFSETS[0] * 8, NAME_LEN * 8, 0),
                           ('QbMR', NAME_OFFSETS[1] * 8, NAME_LEN * 8, 0)]),
         ('ZBac', 8, n, [('ykFq', 0, 24), ('vfEq', 24, 24)]),
-        ('eGlu', 18, n, eglu),
+        ('eGlu', 20, n, eglu),
     ] + [(tag, 1, 0, ()) for tag in FILLER_TAGS]
 
 

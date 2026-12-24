@@ -233,22 +233,35 @@ def _drop_blocked_moves(m, moves, keep, notes, unmatched):
 
 
 def _drop_what_does_not_fit(m, covered, keep, moves, adds, notes, unmatched):
-    """The game gives every club a fixed number of roster rows per position group (an AHL club: about 14 forwards, 9 defencemen, 3
-    goalies), and a row never changes club or group - moves and creates only swap who sits in it - so what a club can hold is known
-    in advance. When the file lists more players of a group than the club has rows, the surplus can never all be placed: they become
-    notes, not changes. Those who go are the creates first (a created player must never push out a real one), then the lowest-rated
-    moves. Players already on the club keep their row."""
+    """Which of the planned moves and creates have a roster row to go to. A player coming from another NHL or farm club brings his
+    own row when the limits allow it (transfers.plan_carry), so he needs none here. Everyone else needs a row of the club: a club
+    has a fixed number per position group (an AHL club: about 14 forwards, 9 defencemen, 3 goalies), and they only swap who sits in
+    it. When the file lists more players of a group than that, the surplus can never all be placed: they become notes, not
+    changes. Those who go are the creates first (a created player must never push out a real one), then the lowest-rated moves.
+    Players already on the club keep their row."""
     from ops.common import _has_row, G_
-    from ops.transfers import _empty_row_count
+    from ops.transfers import _empty_row_count, plan_carry
     d = m.d
     rows = {}                                                   # (team0, group) -> roster rows the club has in that group
     for i in range(d.P.n):
         t = d.player_get(i, 'dXSB')
         if m.names[i][1] and t - 1 in covered and _has_row(m, i):
             k = (t - 1, G_(m.summary(i)['pos'])); rows[k] = rows.get(k, 0) + 1
-    listed = {}                                                 # (team0, group) -> players the file lists there
+    spots = {}                                                  # team0 -> roster spots, kept up to date move by move
+    for r in range(d.E.n):
+        if d.in_use(r):
+            t0 = d.get(d.E, d.ef, r, 'dXSB'); spots[t0] = spots.get(t0, 0) + 1
+    carried = set()
+    for mv in moves:                                            # in the order the apply runs them
+        src = d.player_get(mv['id'], 'dXSB') - 1
+        if src >= 0 and plan_carry(m, mv['id'], mv['to'], spots)['ok']:
+            carried.add(mv['id']); spots[src] -= 1; spots[mv['to'] - 1] = spots.get(mv['to'] - 1, 0) + 1
+            if src in covered:                                  # his row leaves that club with him
+                k = (src, G_(m.summary(mv['id'])['pos'])); rows[k] = rows.get(k, 0) - 1
+    listed = {}                                                 # (team0, group) -> players the file lists there who need a row
     for t0, ids in keep.items():
         for i in ids:
+            if i in carried: continue
             k = (t0, G_(m.summary(i)['pos'])); listed[k] = listed.get(k, 0) + 1
     for a in adds:
         k = (a['t0'], ratings_policy.group_of(a['pos'])); listed[k] = listed.get(k, 0) + 1
@@ -260,7 +273,7 @@ def _drop_what_does_not_fit(m, covered, keep, moves, adds, notes, unmatched):
             used = min(over, empty[t0]); empty[t0] -= used; over -= used
         if over <= 0 or t0 not in covered: continue
         cands = sorted([('a', a['name']) for a in adds if a['t0'] == t0 and ratings_policy.group_of(a['pos']) == g], key=lambda x: x[1])
-        cands += [('m', mv['id']) for mv in sorted((x for x in moves if x['to'] - 1 == t0 and G_(m.summary(x['id'])['pos']) == g),
+        cands += [('m', mv['id']) for mv in sorted((x for x in moves if x['id'] not in carried and x['to'] - 1 == t0 and G_(m.summary(x['id'])['pos']) == g),
                                                   key=lambda x: (m.summary(x['id']).get('ovr', 0), x['name']))]
         for kind, ref in cands[:over]:
             drop.add((kind, ref, t0, g, n, rows.get((t0, g), 0)))

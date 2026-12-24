@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
+from test_move_to import no_spare_spots  # noqa: F401  (fixture)
 
 import pytest
 
@@ -212,7 +213,7 @@ def test_move_player_already_on_the_team_is_a_noop_record_fix():
     assert d.player_get(27, 'dXSB') == 2
 
 
-def test_move_swaps_rows_with_the_best_same_position_candidate():
+def test_move_swaps_rows_with_the_best_same_position_candidate(no_spare_spots):
     m = move_model()
     d = m.d
     tm2 = lineup.Team(m, 1)

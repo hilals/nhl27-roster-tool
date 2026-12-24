@@ -29,6 +29,7 @@ def _row(**kw):
 
 def _engine(monkeypatch, bump):
     monkeypatch.setattr(so, '_swap_cands', lambda *a, **k: [])
+    monkeypatch.setattr(so, 'plan_carry', lambda *a, **k: {'ok': False, 'why': 'no spot to take along'})
     monkeypatch.setattr(so, '_is_parked', lambda *a, **k: False)
     monkeypatch.setattr(so, '_bump_in', bump)
     monkeypatch.setattr(so, '_settle_real', lambda *a, **k: [])

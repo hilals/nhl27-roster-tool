@@ -96,6 +96,7 @@ applicable this run, blank = not yet checked.
 |------|-------------|------------|------|:------------:|:---------------------:|:---------------------:|:-------------:|:--------:|-------|
 | _run 1_ | _`<short>`_ | _`<ver>`_ | RC5/6 | | | | | | |
 | 2026-12-23 | `4907842` | | RC2 | P | n-a | n-a | n-a | n-a | Shot bias: McDavid 6 -> 9 in the editor, the game shows 9 |
+| 2026-12-23 | `14d9f80` | | RC1 | P | n-a | P | P | n-a | Moves that take the roster spot along: Beck Laval -> MTL, Tavares TOR -> BOS, Matheson MTL -> Laval, Pastujov Laval -> Toronto (AHL); rosters and lines right in game. Slot restored afterwards |
 
 <!-- Add a row per run. Keep the known open items above open until a run clears
      them. Never run this checklist against RC4 (Main). -->
