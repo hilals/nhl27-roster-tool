@@ -16,6 +16,10 @@ SKATER = dict(acceleration='Fxkc', agility='qYyp', strength='rYOP', aggression='
               slapshotAccuracy='BBQK', slapshotPower='JvCD', speed='AdEb', fightingSkill='yBUg', stickChecking='ytUT',
               wristshotAccuracy='EebO', wristshotPower='ejvH')
 SKATER_HIDDEN = ['VREL', 'rEzf', 'Ttmh', 'hzGi', 'sWRi', 'yqvu']      # not on the card: follow the average change
+# Shot bias of a skater, in the same rating row. Low leans to shooting, high to passing. Not yet confirmed in this game by an
+# in-game edit: the tag and the 0-14 range come from the saves (every skater on the test slot is 0-14). Kept out of SKATER on purpose: it is not a rating and never moves overall.
+SHOT_BIAS = 'vslh'
+SHOT_BIAS_MIN, SHOT_BIAS_MAX = 0, 14      # the range found in the saves
 GOALIE = dict(glovesideHigh='qrTD', pokeCheck='PhqU', puckplayingFrequency='xNML', sticksideLow='mhsm', sticksideHigh='dhJI',
               speed='AdEb', agility='qYyp', poise='ZaRf', endurance='DjIk', passing='dURo', aggressiveness='Okso', durability='BUes',
               angles='quhN', vision='Bgdf', breakaway='HXim', shotRecover='jxLo', fiveHole='HKiS', glovesideLow='xuje',

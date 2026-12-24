@@ -19,7 +19,7 @@ def _key(m, i):
 
 def _ch_from_fields(m, entry, player_i):
     """Group a journal entry's rating-table notes into the ch dict model.edit()
-    understands ({ovr, role, pot, attrs, xf}). P-row (moves) and roster (lines)
+    understands ({ovr, role, pot, shotBias, attrs, xf}). P-row (moves) and roster (lines)
     notes are ignored - a patch record is a card edit, a create or a release.
     Only the card fields the user changed are returned; hidden ratings (which
     follow the card delta) are left for the target's edit() to re-derive."""
@@ -43,6 +43,8 @@ def _ch_from_fields(m, entry, player_i):
             ch['role'] = int(f['new'])
         elif t == 'mBef':
             ch['pot'] = model.pot_tag(f['new'])
+        elif t == eaattr.SHOT_BIAS and kind == 'S':
+            ch['shotBias'] = int(f['new'])
         elif t in xfactors27.ALL_TAGS:
             # any X-Factor touch means the user re-set the abilities: carry the
             # player's full current set ([{code, level}]), not just the changed slots
@@ -132,7 +134,7 @@ def export_patch(m):
             rec = {'op': 'edit', 'name': {'first': m.names[head][0], 'last': m.names[head][1]},
                    'birth_year': k[2], 'team': m.team_tri(head) or None, 'changes': {}}
             bykey[k] = rec; order.append(k)
-        for field in ('ovr', 'role', 'pot'):
+        for field in ('ovr', 'role', 'pot', 'shotBias'):
             if field in ch:
                 rec['changes'][field] = ch[field]
         for a, v in ch.get('attrs', {}).items():
