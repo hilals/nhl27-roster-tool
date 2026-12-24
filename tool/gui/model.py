@@ -556,6 +556,7 @@ class Model:
         s['pot_raw'] = self.g(kind, r, 'mBef')
         s['ovr_check'] = self.ovr_check(i, s['ovr'], s['attrs'])
         s['role_labels'] = role_labels(kind, s['pos'])
+        if kind == 'S': s['shotBias'] = self.g(kind, r, eaattr.SHOT_BIAS)      # skaters only; goalies have no shot bias
         from ops import numbers
         s['bio'] = {'number': d.player_get(i, 'sVRt'), 'birth_year': d.player_get(i, 'qFnd') + 1900,
                     'draft_year': d.player_get(i, 'YKzW') + 1900, 'draft_round': d.player_get(i, 'ccjU'), 'draft_pick': d.player_get(i, 'tTfW'),
@@ -735,6 +736,10 @@ class Model:
                 if not 1 <= int(v) <= 99: raise ValueError(f'{k} must be 1-99')
         if 'role' in ch and int(ch['role']) not in role_labels(kind, POS.get(d.player_get(i, 'gkKW'), '?')): raise ValueError('that role is not valid for this player type')
         if 'pot' in ch and ch['pot'] not in TAG_VALUE: raise ValueError('potential must be HIGH, MED or LOW')
+        if 'shotBias' in ch:
+            if kind == 'G': raise ValueError('goalies have no shot bias')
+            if not eaattr.SHOT_BIAS_MIN <= int(ch['shotBias']) <= eaattr.SHOT_BIAS_MAX:
+                raise ValueError('shot bias must be %d-%d' % (eaattr.SHOT_BIAS_MIN, eaattr.SHOT_BIAS_MAX))
         if 'xf' in ch:
             if not self.has_xf(kind): raise ValueError('this save has no NHL 27 X-Factor columns, so X-Factors cannot be edited')
             if not isinstance(ch['xf'], (list, tuple)): raise ValueError('X-Factors must be a list of {code, level}')
@@ -771,6 +776,9 @@ class Model:
         if 'pot' in ch:
             old = d.get(T, f, r, 'mBef')
             if pot_tag(old) != ch['pot']: d.put(T, f, r, 'mBef', TAG_VALUE[ch['pot']]); changes.append(f'potential {pot_tag(old)}->{ch["pot"]}')
+        if 'shotBias' in ch:
+            old = d.get(T, f, r, eaattr.SHOT_BIAS)
+            if old != int(ch['shotBias']): d.put(T, f, r, eaattr.SHOT_BIAS, int(ch['shotBias'])); changes.append(f'shot bias {old}->{int(ch["shotBias"])}')
         if 'xf' in ch:
             xf_old = sorted((a['code'], a['level']) for a in self.xf_read(kind, r))
             if xf_old != xf_new:      # same set: leave the stored slot order alone

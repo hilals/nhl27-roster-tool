@@ -126,7 +126,7 @@ def _xf_cells(xf, cat):
 
 def export_csv(m):
     cat = model.xf_catalog(); out = io.StringIO(); w = csv.writer(out)
-    hdr = ['id', 'first', 'last', 'team', 'parent', 'club', 'level', 'pos', 'age', 'ovr', 'role', 'role_name', 'pot'] + XF_CSV
+    hdr = ['id', 'first', 'last', 'team', 'parent', 'club', 'level', 'pos', 'age', 'ovr', 'role', 'role_name', 'pot', 'shotBias'] + XF_CSV
     hdr += ['attr:' + a for a in model.SKATER_ATTRS] + ['gattr:' + a for a in model.GOALIE_ATTRS]
     w.writerow(hdr)
     for i in range(m.d.P.n):
@@ -135,14 +135,14 @@ def export_csv(m):
         try: s = m.detail(i)
         except ValueError: continue
         kind = 'goalie' if s['pos'] == 'G' else 'skater'
-        row = [i, f, l, s['team'], s.get('parent', ''), s.get('club', ''), m.level(i), s['pos'], s['age'], s['ovr'], s['role'], s['role_name'], s['pot']]
+        row = [i, f, l, s['team'], s.get('parent', ''), s.get('club', ''), m.level(i), s['pos'], s['age'], s['ovr'], s['role'], s['role_name'], s['pot'], s.get('shotBias', '')]
         row += _xf_cells(s['xf'], cat[kind])
         a = s['attrs']; row += [a.get(k, '') if s['pos'] != 'G' else '' for k in model.SKATER_ATTRS] + [a.get(k, '') if s['pos'] == 'G' else '' for k in model.GOALIE_ATTRS]
         w.writerow(row)
     return out.getvalue()
 
 def import_csv(m, text, apply=False):
-    """Preview (apply=False) or apply the edits in a CSV made by export_csv. Editable columns: ovr, role, pot, attr:*/gattr:*.
+    """Preview (apply=False) or apply the edits in a CSV made by export_csv. Editable columns: ovr, role, pot, shotBias (skaters), attr:*/gattr:*.
     X-Factor columns (xf1..xf3 + levels) are not imported yet: a line whose X-Factors differ from the roster gets a
     note and its other columns are still used. id + first + last must match the open roster."""
     rd = csv.DictReader(io.StringIO(text)); cat = model.xf_catalog(); changes = []; errors = []; n = 0
@@ -154,6 +154,7 @@ def import_csv(m, text, apply=False):
             if row.get('ovr', '').strip() and int(row['ovr']) != s['ovr']: ch['ovr'] = int(row['ovr'])
             if row.get('role', '').strip() and int(row['role']) != s['role']: ch['role'] = int(row['role'])
             if row.get('pot', '').strip() and row['pot'].strip().upper() != s['pot']: ch['pot'] = row['pot'].strip().upper()
+            if (row.get('shotBias') or '').strip() and int(row['shotBias']) != s.get('shotBias'): ch['shotBias'] = int(row['shotBias'])      # absent in older CSVs
             pre = 'gattr:' if kind == 'goalie' else 'attr:'; at = {}
             for k, v in row.items():
                 if k and k.startswith(pre) and (v or '').strip() and int(v) != s['attrs'].get(k[len(pre):]): at[k[len(pre):]] = int(v)
