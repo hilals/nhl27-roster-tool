@@ -477,7 +477,7 @@ class H(BaseHTTPRequestHandler):
                     ok = links.unlink_player(b['source'], b['name'])
                     return self.send(200, {'unlinked': ok, 'links': links.links_for(b['source'])})
                 if u.path == '/api/realmoves':
-                    r = jop(need(), 'move', lambda: ops.apply_moves(need(), b.get('ids', [])), label='move players',
+                    r = jop(need(), 'move', lambda: ops.apply_moves(need(), b.get('ids', []), b.get('spot_ids', [])), label='move players',
                             players=[int(i) for i in b.get('ids', [])])
                     return self.send(200, {**r, **status()})
                 if u.path == '/api/realrelease':

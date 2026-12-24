@@ -134,6 +134,57 @@ def _bump_text(m, A, x, y, why, z, up, before, kind):
     return s
 
 
+NHL_SPOTS_MAX = 29     # the most roster rows seen on an NHL team, also after an in-game move. The game's own limit is unknown.
+FARM_SPOTS_MIN = 20    # 18 skaters + 2 goalies have to be left to dress
+
+def plan_call_up(m, x, T, rows=None):
+    """Can x go from his AHL farm team to NHL team number T on a new roster spot, with nobody sent down? The spot comes
+    along from the farm team (lineup.move_row). `rows` = {team0: number of roster rows}, for a caller that plans many.
+    -> {ok, why, heir, farm, nhl}: heir = the scratch who takes his farm line spots, farm / nhl = spots before the move."""
+    d = m.d; C = d.player_get(x, 'dXSB'); p = {'ok': False, 'why': '', 'heir': None, 'farm': 0, 'nhl': 0}
+    if not 37 <= C <= 68:
+        p['why'] = 'he is not on an AHL farm team'; return p
+    tm = lineup.Team(m, C - 1); r = tm.row_of(x)
+    if r is None:
+        p['why'] = 'he has no roster row on his farm team'; return p
+    p['farm'], p['nhl'] = (rows.get(C - 1, 0), rows.get(T - 1, 0)) if rows is not None else (len(tm.rows()), len(tm.rows(T - 1)))
+    if p['nhl'] >= NHL_SPOTS_MAX:
+        p['why'] = 'the NHL team already has %d roster spots, the most this tool gives a team' % p['nhl']; return p
+    if p['farm'] <= FARM_SPOTS_MIN:
+        p['why'] = 'his farm team has only %d roster spots and needs them all' % p['farm']; return p
+    if tm.g(r, tm.on):
+        s = m.summary(x); g = G_(s['pos'])
+        heirs = [q for q, qr in _candidates_on(m, C, g, x) if not tm.g(qr, tm.on)]
+        if not heirs:
+            p['why'] = 'his farm team has no spare %s to take over his line spot' % _GROUP_NOUN[g]; return p
+        p['heir'] = min(heirs, key=lambda q: (not _same_kind(s['pos'], m.summary(q)['pos']), -(m.summary(q).get('ovr') or 0), q))
+    p['ok'] = True
+    return p
+
+def call_up(m, x, T):
+    """Do what plan_call_up describes. Raises ValueError with the reason when it is not possible; any failure leaves the
+    roster as it was. -> a move-log line."""
+    d = m.d; p = plan_call_up(m, x, T)
+    if not p['ok']: raise ValueError(p['why'])
+    C = d.player_get(x, 'dXSB'); heir = p['heir']; before = _occupied_rows(d)
+    j = getattr(d, 'journal', None); mk = j.mark() if j is not None else None; snap = bytes(d.db) if mk is None else None
+    try:
+        lineup.move_row(lineup.Team(m, C - 1), x, T - 1, heir)
+        d.player_put(x, 'dbBW', T)
+        _check_move(m, [x] + ([heir] if heir is not None else []), T, C, before)
+    except Exception:
+        if mk is not None: j.rollback_to(mk)
+        else: d.db[:] = snap
+        d._maps = None
+        raise
+    nhl = _target_name(m, T); farm = _target_name(m, C)
+    _mark(m, [x] + ([heir] if heir is not None else []), 'Call-up', '%s: %s -> %s on a new roster spot' % (_label(m, x), farm, nhl))
+    m.sidx_structural()
+    return '%s: %s → %s on a new roster spot (%s now has %d, %s has %d). Nobody was sent down. He is a scratch until you put him in the lines.%s' % (
+        _label(m, x), farm, nhl, nhl, p['nhl'] + 1, farm, p['farm'] - 1,
+        ' %s took over his line spots on %s.' % (_label(m, heir), farm) if heir is not None else '')
+
+
 # ---------------------------------------------------------------------------
 # issue #13 (plan item 13): a generalised move between any two teams of any
 # league, including free agents (team number 0). The mechanics reuse the
